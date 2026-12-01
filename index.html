@@ -269,7 +269,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
           <div class="small" id="lv-sub"></div>
         </div>
       </div>
-      <div class="erow" style="margin-top:14px">
+      <p class="banner" id="lv-setup" style="margin:12px 0 0" hidden>먼저 아래 <b>연차 생기는 날</b>을 골라 주세요. 입사일이나 회사에서 연차가 새로 생기는 날이에요. 회사가 1월 1일 기준이면 "1월 1일"을 누르세요.</p>
+      <div class="erow" style="margin-top:14px" id="lv-grantrow">
         <label for="lv-grant" class="lab" style="width:auto">이 해에 생긴 연차</label>
         <span class="stepper">
           <button type="button" data-lvstep="-1" aria-label="생긴 연차 1일 빼기">−</button>
@@ -282,6 +283,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
         <span class="lab" style="width:auto">연차 생기는 날</span>
         <select id="lv-sm" aria-label="연차 생기는 달"></select>
         <select id="lv-sd" aria-label="연차 생기는 날짜"></select>
+        <button type="button" id="lv-jan1">1월 1일</button>
         <span class="small muted">이날부터 다음 해 이날 전날까지 쓴 연차를 빼요</span>
       </div>
       <details style="margin-top:10px">
@@ -504,7 +506,10 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   cleanDays();
 
   /* ---------- annual leave: granted once a year on the leave date, used days come from 근무 체크 ---------- */
-  const leaveStart = () => (/^\d{2}-\d{2}$/.test(S.settings.leaveStart || '') ? S.settings.leaveStart : '01-14');
+  const leaveSet = () => /^\d{2}-\d{2}$/.test(S.settings.leaveStart || '');
+  const leaveStart = () => (leaveSet() ? S.settings.leaveStart : '01-01');
+  // Earlier versions counted from 1월 14일 without asking; keep that for anyone who already entered a leave count.
+  if (!leaveSet() && S.settings.leave && Object.keys(S.settings.leave).length) { S.settings.leaveStart = '01-14'; persist(); }
   const leaveYearOf = (ds) => (ds.slice(5) >= leaveStart() ? +ds.slice(0, 4) : +ds.slice(0, 4) - 1);
   const grantOf = (y) => (S.settings.leave && S.settings.leave[y] != null && S.settings.leave[y] !== '' ? n(S.settings.leave[y]) : null);
   const leaveTone = (left) => (left < 0 ? 'bad' : left <= 3 ? 'warn' : 'good');
@@ -590,7 +595,11 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     {
       const ly = +year, g = grantOf(ly), u = leaveUsed(ly).used;
       const lv = $('k-leave');
-      if (g != null) {
+      if (!leaveSet()) {
+        $('k-lvlab').textContent = '남은 연차';
+        lv.textContent = '—'; lv.className = '';
+        $('k-lvfoot').textContent = '눌러서 연차 생기는 날을 정해 주세요';
+      } else if (g != null) {
         $('k-lvlab').textContent = `남은 연차 (${ly}년)`;
         lv.textContent = hrs(g - u); lv.className = leaveTone(g - u);
         $('k-lvfoot').textContent = `생긴 ${hrs(g)}일 · 쓴 ${hrs(u)}일`;
@@ -873,6 +882,21 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   const dayBefore = (ds) => { const [y, m, d] = ds.split('-').map(Number); const t = new Date(y, m - 1, d - 1); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
   const leaveWord = (v) => (v === 1 ? '연차' : v === 0.5 ? '반차' : v === 0.25 ? '반반차' : hrs(v) + '일');
   function renderLeave() {
+    const ready = leaveSet();
+    $('lv-setup').hidden = ready;
+    $('lv-grantrow').hidden = !ready;
+    $('lv-prev').disabled = !ready; $('lv-next').disabled = !ready;
+    if (!ready) {
+      $('lv-title').textContent = '연차';
+      $('lv-range').textContent = '';
+      $('lv-left').textContent = '—'; $('lv-left').className = '';
+      $('lv-fill').style.width = '0%';
+      $('lv-sub').textContent = '연차 생기는 날을 고르면 남은 연차를 계산해요';
+      $('lv-sub').className = 'small muted';
+      $('lv-sm').value = ''; $('lv-sd').value = '';
+      $('lv-count').textContent = '0'; $('lv-list').replaceChildren();
+      return;
+    }
     const g = grantOf(lvYear), { used, list, from, to } = leaveUsed(lvYear);
     $('lv-title').textContent = `${lvYear}년 연차`;
     $('lv-range').textContent = `${dotDate(from)} ~ ${dotDate(dayBefore(to))}`;
@@ -912,15 +936,19 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   }
   (() => {
     const sm = $('lv-sm'), sd = $('lv-sd');
+    sm.append(new Option('월 선택', '')); sd.append(new Option('일 선택', ''));
     for (let m = 1; m <= 12; m++) sm.append(new Option(m + '월', String(m)));
     for (let d = 1; d <= 31; d++) sd.append(new Option(d + '일', String(d)));
-    const onStart = () => {
-      const m = +sm.value, d = Math.min(+sd.value, new Date(2025, m, 0).getDate());
+    const save = (m, d) => {
+      d = Math.min(d, new Date(2025, m, 0).getDate());
       S.settings.leaveStart = `${pad(m)}-${pad(d)}`;
       lvYear = leaveYearOf(todayStr());
       persist(); renderLeave(); renderDash();
+      toast(`연차 생기는 날을 ${m}월 ${d}일로 정했어요.`);
     };
+    const onStart = () => { if (sm.value && sd.value) save(+sm.value, +sd.value); };
     sm.addEventListener('change', onStart); sd.addEventListener('change', onStart);
+    $('lv-jan1').addEventListener('click', () => save(1, 1));
   })();
   $('lv-prev').addEventListener('click', () => { lvYear--; renderLeave(); });
   $('lv-next').addEventListener('click', () => { lvYear++; renderLeave(); });
@@ -1513,6 +1541,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     Object.values(seed.payslips || {}).forEach((r) => { if (r && validMonth(r.month) && !S.payslips[r.month]) { S.payslips[r.month] = r; a++; } });
     Object.entries(seed.days || {}).forEach(([k, v]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && !S.days[k]) { S.days[k] = v; b++; } });
     if (seed.settings && n(seed.settings.hourly) && !n(S.settings.hourly)) S.settings.hourly = n(seed.settings.hourly);
+    if (seed.settings && /^\d{2}-\d{2}$/.test(seed.settings.leaveStart || '') && !leaveSet()) S.settings.leaveStart = seed.settings.leaveStart;
     cleanDays();
     if (persist()) { try { localStorage.setItem(KEY + '-seed', id); } catch (e) { /* ignore */ } }
     if (a || b) setTimeout(() => toast(`근무시간표 기록을 넣었어요: 근무 체크 ${b}일, 급여 ${a}개월`), 300);
