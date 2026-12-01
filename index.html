@@ -1,0 +1,1381 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>근무표</title>
+<meta name="theme-color" content="#0e1318">
+<meta name="description" content="급여명세서, 잔업·특근·연차를 정리하는 개인 대시보드">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="근무표">
+<meta name="apple-mobile-web-app-title" content="근무표">
+<style>
+/* Layout: one column, sticky tab bar; dashboard → work-check calendar → payslip ledger → backup. Dark-first, steel-blue neutrals. */
+:root {
+  --bg: #0e1318; --panel: #151c23; --panel-2: #1b242d; --line: #26313c;
+  --fg: #e4eaf0; --muted: #8796a4;
+  --gross: #5aa9e6; --net: #3fc1a0; --reg: #3a4855; --ot: #e2a23a; --hol: #e0775c; --leave: #a48be8;
+  --good: #3fc1a0; --bad: #ef6b5e; --warn: #e2a23a;
+  --accent: #5aa9e6; --accent-fg: #071019;
+  --sun: #ef6b5e; --sat: #5aa9e6;
+  --font: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --r: 10px;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f3f6f9; --panel: #ffffff; --panel-2: #eef2f6; --line: #d9e0e7;
+    --fg: #16202a; --muted: #5a6876;
+    --gross: #2b78bb; --net: #17917a; --reg: #c7d1db; --ot: #b9790f; --hol: #c55b3f; --leave: #7356cf;
+    --good: #17917a; --bad: #cc3b2e; --warn: #b9790f;
+    --accent: #2b78bb; --accent-fg: #ffffff;
+    --sun: #cc3b2e; --sat: #2b78bb;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.55; -webkit-text-size-adjust: 100%; }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 0 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.app { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: calc(env(safe-area-inset-top, 0px) + 12px); padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.hrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+.hrow .left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: 16px; font-weight: 600; margin: 0; }
+h3 { font-size: 14px; font-weight: 600; margin: 0; color: var(--muted); }
+.tabs { display: flex; gap: 4px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: 0 0 auto; background: transparent; border: 1px solid transparent; color: var(--muted); padding: 7px 14px; border-radius: 999px; font-weight: 500; }
+.tab[aria-selected="true"] { background: var(--panel-2); color: var(--fg); border-color: var(--line); }
+select, input[type="text"], input[type="number"], input[type="month"], input[type="date"], input[type="password"] {
+  font: inherit; color: var(--fg); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 0;
+}
+button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--fg); padding: 7px 14px; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; }
+button.danger { border-color: var(--bad); color: var(--bad); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, .day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.good { color: var(--good); }
+.bad { color: var(--bad); }
+.warn { color: var(--warn); }
+.panel { display: flex; flex-direction: column; gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; min-width: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.lede { margin: 0; font-size: 16px; }
+.lede b { font-weight: 600; }
+.banner { background: var(--panel-2); border: 1px solid var(--warn); color: var(--fg); border-radius: var(--r); padding: 10px 14px; font-size: 14px; }
+
+/* KPIs */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; min-width: 0; border-top: 3px solid var(--line); }
+.kpi.c-gross { border-top-color: var(--gross); } .kpi.c-net { border-top-color: var(--net); } .kpi.c-ot { border-top-color: var(--ot); } .kpi.c-hol { border-top-color: var(--hol); } .kpi.c-leave { border-top-color: var(--leave); }
+.kpi .k { font-size: 13px; color: var(--muted); }
+.kpi .v { font-size: 22px; font-weight: 700; margin-top: 2px; white-space: nowrap; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.kpi .v .u { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 2px; }
+.kpi .f { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+/* charts */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.chart { position: relative; min-height: 230px; }
+.chart svg { display: block; width: 100%; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: var(--font); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.tip { position: absolute; pointer-events: none; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.25); z-index: 2; font-variant-numeric: tabular-nums; }
+.tip .t { font-weight: 600; margin-bottom: 2px; }
+.tip .r { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); }
+.notes { margin: 10px 0 0; padding-left: 1.1em; font-size: 13px; color: var(--muted); }
+.notes:empty { display: none; }
+
+/* tables */
+.tw { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; }
+th:first-child, td:first-child { text-align: left; }
+.pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.empty { text-align: center; padding: 28px 12px; color: var(--muted); }
+.empty button { margin-top: 10px; }
+
+/* work check */
+.monthnav { display: flex; align-items: center; gap: 8px; }
+.monthnav .ttl { font-size: 18px; font-weight: 700; min-width: 7.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.sumrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.sum { background: var(--panel-2); border-radius: 8px; padding: 10px 12px; }
+.sum .k { font-size: 12px; color: var(--muted); }
+.sum .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sum .f { font-size: 12px; margin-top: 2px; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.dow { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0; }
+.dow.sun { color: var(--sun); } .dow.sat { color: var(--sat); }
+.day { min-height: 66px; background: var(--panel-2); border: 1px solid transparent; border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer; color: var(--fg); font-size: 12px; min-width: 0; }
+.day .d { font-weight: 600; font-size: 13px; }
+.day.sun .d { color: var(--sun); } .day.sat .d { color: var(--sat); }
+.day.today { border-color: var(--muted); }
+.day.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.day.blank { background: transparent; cursor: default; }
+.chips { display: flex; flex-wrap: wrap; gap: 2px; }
+.c { font-size: 11px; line-height: 1.3; padding: 0 4px; border-radius: 4px; color: #0b0f13; font-weight: 600; white-space: nowrap; }
+.c.ot { background: var(--ot); } .c.hol { background: var(--hol); } .c.lv { background: var(--leave); color: #fff; }
+.day .memo { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.editor { display: flex; flex-direction: column; gap: 12px; }
+.erow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.erow .lab { width: 5.5em; font-weight: 600; }
+.stepper { display: inline-flex; align-items: center; gap: 6px; }
+.stepper button { width: 38px; height: 38px; padding: 0; font-size: 18px; }
+.stepper .val { min-width: 4.2em; text-align: center; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+.quick { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.quick button { padding: 5px 10px; font-size: 13px; }
+.quick button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+.editor input[type="text"] { flex: 1 1 200px; }
+
+/* payslip form */
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.fgrid label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
+.fgrid input { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.fgrid select { width: 100%; }
+.fgrid input[type="month"], .fgrid input[type="date"] { text-align: left; }
+fieldset { border: 1px solid var(--line); border-radius: var(--r); padding: 12px; margin: 0; min-width: 0; }
+legend { padding: 0 6px; font-weight: 600; font-size: 14px; }
+.checks { list-style: none; margin: 0; padding: 0; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.checks .ok { color: var(--good); } .checks .no { color: var(--bad); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pdfrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pdfrow input[type="password"] { flex: 1 1 160px; }
+.pdfnote { font-size: 13px; }
+
+details summary { cursor: pointer; font-weight: 600; }
+details p, .help p { color: var(--muted); font-size: 14px; }
+.help ol { padding-left: 1.2em; color: var(--muted); font-size: 14px; }
+.help li { margin: 3px 0; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); background: var(--panel-2); border: 1px solid var(--line); color: var(--fg); padding: 10px 16px; border-radius: 999px; font-size: 14px; z-index: 20; max-width: calc(100% - 32px); box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.toast.err { border-color: var(--bad); color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <div class="hrow">
+      <div class="left">
+        <h1>근무표</h1>
+        <select id="year" aria-label="연도"></select>
+      </div>
+      <button class="primary" id="install-btn" type="button" hidden>앱으로 설치</button>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="화면">
+      <button class="tab" role="tab" id="tab-dash" aria-controls="dash" aria-selected="true" type="button">대시보드</button>
+      <button class="tab" role="tab" id="tab-work" aria-controls="work" aria-selected="false" type="button">근무 체크</button>
+      <button class="tab" role="tab" id="tab-slips" aria-controls="slips" aria-selected="false" type="button">명세서</button>
+      <button class="tab" role="tab" id="tab-backup" aria-controls="backup" aria-selected="false" type="button">백업·설치</button>
+    </nav>
+  </header>
+
+  <div class="banner" id="save-warn" hidden>이 브라우저에서는 기록이 저장되지 않고 있어요. 시크릿 창이면 일반 창에서 열고, 백업·설치 탭에서 내보내기로 보관해 주세요.</div>
+
+  <!-- 대시보드 -->
+  <section class="panel" id="dash" role="tabpanel" aria-labelledby="tab-dash">
+    <p class="lede" id="lede"></p>
+    <div class="kpis">
+      <div class="kpi c-gross"><div class="k">누적 지급총액 (세전)</div><div class="v"><span id="k-gross">—</span><span class="u">원</span></div><div class="f" id="k-period">—</div></div>
+      <div class="kpi c-net"><div class="k">누적 실수령액</div><div class="v"><span id="k-net">—</span><span class="u">원</span></div><div class="f">월평균 <span id="k-avg">—</span>원</div></div>
+      <div class="kpi c-net"><div class="k">최근 달 실수령 (<span id="k-lab">—</span>)</div><div class="v"><span id="k-lnet">—</span><span class="u">원</span></div><div class="f">전월 대비 <span id="k-lchg">—</span>원</div></div>
+      <div class="kpi"><div class="k">누적 총 근무시간</div><div class="v"><span id="k-hours">—</span><span class="u">시간</span></div><div class="f" id="k-regfoot">평일 정상 <span id="k-reg">—</span>시간 포함</div><div class="f" id="k-regest" hidden>추정 달은 잔업·특근 시간만 있어요</div></div>
+      <div class="kpi c-ot"><div class="k">누적 잔업 (평일연장)</div><div class="v"><span id="k-ot">—</span><span class="u">시간</span></div><div class="f">수당 <span id="k-otpay">—</span>원</div></div>
+      <div class="kpi c-hol"><div class="k">누적 특근 (토·일)</div><div class="v"><span id="k-hol">—</span><span class="u">시간</span></div><div class="f">수당 <span id="k-holpay">—</span>원</div></div>
+      <div class="kpi c-leave"><div class="k">사용 연차</div><div class="v"><span id="k-leave">—</span><span class="u">일</span></div><div class="f">내 체크 <span id="k-myleave">—</span>일</div></div>
+    </div>
+    <div class="charts">
+      <div class="card" id="pay-card">
+        <div class="card-head"><h2>월별 급여</h2>
+          <div class="legend"><span><i class="sw" style="background:var(--gross)"></i>지급총액</span><span><i class="sw" style="background:var(--net)"></i>실수령</span></div>
+        </div>
+        <div class="chart" id="pay-chart"></div>
+        <ul class="notes" id="notes"></ul>
+      </div>
+      <div class="card" id="hours-card">
+        <div class="card-head"><h2>월별 근무시간</h2>
+          <div class="legend"><span><i class="sw" style="background:var(--reg)"></i>정상</span><span><i class="sw" style="background:var(--ot)"></i>잔업</span><span><i class="sw" style="background:var(--hol)"></i>특근</span></div>
+        </div>
+        <div class="chart" id="hours-chart"></div>
+      </div>
+    </div>
+    <div class="card" id="y-card" hidden>
+      <div class="card-head"><h2>연도별 합계</h2><span class="muted small">줄을 누르면 그 해로 바뀌어요</span></div>
+      <div class="tw">
+        <table>
+          <thead><tr><th>연도</th><th>개월</th><th>지급총액</th><th>실수령</th><th>잔업h</th><th>특근h</th><th>연차</th><th>급여 출처</th></tr></thead>
+          <tbody id="y-rows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>월별 요약</h2><span class="muted small">내 기록 = 근무 체크 탭에서 표시한 잔업·특근과 명세서 비교</span></div>
+      <div class="tw">
+        <table>
+          <thead><tr><th>월</th><th>지급총액</th><th>전월 대비</th><th>실수령</th><th>전월 대비</th><th>잔업h</th><th>특근h</th><th>연차</th><th>총 근무h</th><th>내 기록</th></tr></thead>
+          <tbody id="m-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 근무 체크 -->
+  <section class="panel" id="work" role="tabpanel" aria-labelledby="tab-work" hidden>
+    <div class="card">
+      <div class="card-head">
+        <div class="monthnav">
+          <button type="button" id="m-prev" aria-label="이전 달">◀</button>
+          <span class="ttl" id="m-title">—</span>
+          <button type="button" id="m-next" aria-label="다음 달">▶</button>
+        </div>
+        <button type="button" id="m-today">이번 달</button>
+      </div>
+      <div class="sumrow" id="w-sum"></div>
+      <p class="small muted" id="w-cmpnote" style="margin:10px 0 0"></p>
+    </div>
+    <div class="card" id="xl-card">
+      <div class="card-head">
+        <h2>엑셀로 한 번에 넣기</h2>
+        <button type="button" class="primary" id="xl-pick">엑셀 파일 고르기</button>
+        <input type="file" id="xl-input" accept=".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+      </div>
+      <p class="small muted" id="xl-note" style="margin:0">날짜가 한 줄에 하나씩 있고 잔업·특근·연차 칸이 있는 표를 읽어요. 넣기 전에 미리 보여드려요. (엑셀 읽기에는 인터넷 연결이 필요해요)</p>
+      <div id="xl-preview" class="panel" style="gap:12px;margin-top:12px" hidden>
+        <div>
+          <h3 style="margin-bottom:6px">어느 칸이 무엇인지 <span class="small muted" id="xl-sheetinfo"></span></h3>
+          <div class="fgrid" id="xl-map"></div>
+        </div>
+        <div class="erow">
+          <label for="xl-range" class="small muted">가져올 연도</label>
+          <select id="xl-range"></select>
+          <label for="xl-year" class="small muted" style="margin-left:8px">연도가 없는 날짜는</label>
+          <select id="xl-year"></select>
+          <span class="small muted">년으로 넣어요</span>
+        </div>
+        <div class="tw">
+          <table>
+            <thead><tr><th>월</th><th>날짜 수</th><th>잔업h</th><th>특근h</th><th>연차</th><th>명세서와 비교</th></tr></thead>
+            <tbody id="xl-rows"></tbody>
+          </table>
+        </div>
+        <p class="small" id="xl-msg" style="margin:0"></p>
+        <div class="actions">
+          <button type="button" class="primary" id="xl-apply">근무 체크에 넣기</button>
+          <button type="button" id="xl-cancel">취소</button>
+          <span class="small muted">파일에 있는 날짜는 파일 내용으로 바뀌어요</span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="cal" id="cal" aria-label="달력"></div>
+      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크하세요. 바로 저장됩니다.</p>
+    </div>
+    <div class="card editor" id="editor">
+      <div class="card-head" style="margin:0"><h2 id="e-title">날짜를 고르세요</h2><button type="button" id="e-clear">이 날 기록 지우기</button></div>
+      <div class="erow">
+        <span class="lab">잔업</span>
+        <span class="stepper"><button type="button" data-step="ot" data-d="-0.5" aria-label="잔업 30분 빼기">−</button><span class="val" id="e-ot">0시간</span><button type="button" data-step="ot" data-d="0.5" aria-label="잔업 30분 더하기">+</button></span>
+        <span class="quick" id="q-ot"><button type="button" data-set="ot" data-v="1">1h</button><button type="button" data-set="ot" data-v="2">2h</button><button type="button" data-set="ot" data-v="3">3h</button></span>
+      </div>
+      <div class="erow">
+        <span class="lab">특근</span>
+        <span class="stepper"><button type="button" data-step="hol" data-d="-1" aria-label="특근 1시간 빼기">−</button><span class="val" id="e-hol">0시간</span><button type="button" data-step="hol" data-d="1" aria-label="특근 1시간 더하기">+</button></span>
+        <span class="quick" id="q-hol"><button type="button" data-set="hol" data-v="4">4h</button><button type="button" data-set="hol" data-v="7">7h</button><button type="button" data-set="hol" data-v="8">8h</button></span>
+      </div>
+      <div class="erow">
+        <span class="lab">연차</span>
+        <span class="quick" id="q-leave">
+          <button type="button" data-leave="0">없음</button>
+          <button type="button" data-leave="1">연차 1일</button>
+          <button type="button" data-leave="0.5">반차 0.5</button>
+          <button type="button" data-leave="0.25">반반차 0.25</button>
+        </span>
+      </div>
+      <div class="erow">
+        <span class="lab">메모</span>
+        <input type="text" id="e-memo" placeholder="예: 블럭 탑재, 야간" maxlength="80">
+      </div>
+    </div>
+  </section>
+
+  <!-- 명세서 -->
+  <section class="panel" id="slips" role="tabpanel" aria-labelledby="tab-slips" hidden>
+    <div class="card">
+      <div class="card-head"><h2 id="f-title">새 명세서 입력</h2><button type="button" id="f-new">새로 작성</button></div>
+      <div class="pdfrow">
+        <button type="button" class="primary" id="pdf-pick">PDF로 자동 채우기</button>
+        <input type="file" id="pdf-input" accept="application/pdf,.pdf" hidden>
+        <input type="password" id="pdf-pw" inputmode="numeric" autocomplete="off" placeholder="PDF 비밀번호 (생년월일 8자리)" aria-label="PDF 비밀번호" hidden>
+        <button type="button" id="pdf-retry" hidden>열기</button>
+      </div>
+      <p class="pdfnote muted" id="pdf-note">회사에서 받은 명세서 PDF를 고르면 칸이 채워져요. 사진은 직접 입력해 주세요. (PDF 읽기에는 인터넷 연결이 필요해요)</p>
+      <form id="slip-form" class="panel" style="gap:12px" autocomplete="off">
+        <fieldset><legend>기본</legend><div class="fgrid" id="g-meta"></div></fieldset>
+        <fieldset><legend>지급</legend><div class="fgrid" id="g-pay"></div></fieldset>
+        <fieldset><legend>공제</legend><div class="fgrid" id="g-ded"></div></fieldset>
+        <fieldset><legend>근태</legend><div class="fgrid" id="g-time"></div></fieldset>
+        <ul class="checks" id="f-checks"></ul>
+        <div class="actions">
+          <button type="submit" class="primary" id="f-save">저장</button>
+          <span class="small muted" id="f-hint"></span>
+        </div>
+      </form>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>저장된 명세서</h2><span class="muted small">고치기를 누르면 위 칸에 불러와요</span></div>
+      <div class="tw">
+        <table>
+          <thead><tr><th>월</th><th>지급합계</th><th>공제합계</th><th>실수령</th><th>잔업h</th><th>특근h</th><th>연차</th><th>시급</th><th></th></tr></thead>
+          <tbody id="s-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 백업·설치 -->
+  <section class="panel" id="backup" role="tabpanel" aria-labelledby="tab-backup" hidden>
+    <div class="card help">
+      <div class="card-head"><h2>백업</h2></div>
+      <p style="margin-top:0">기록은 이 기기의 이 브라우저(또는 설치한 앱) 안에만 저장돼요. 휴대폰과 PC는 따로 저장되니, 옮길 때는 내보내기 → 다른 기기에서 불러오기를 하세요.</p>
+      <div class="actions">
+        <button type="button" class="primary" id="b-export">백업 파일 내보내기</button>
+        <button type="button" id="b-import">백업 파일 불러오기</button>
+        <input type="file" id="b-file" accept="application/json,.json" hidden>
+      </div>
+      <p class="small muted" id="b-stat"></p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>계산 설정</h2></div>
+      <div class="erow">
+        <label for="set-hourly" class="lab" style="width:auto">기본 통상시급</label>
+        <input type="text" id="set-hourly" inputmode="numeric" placeholder="예: 17283" style="width:10em;text-align:right">
+        <span class="small muted">명세서가 없는 달의 예상 수당 계산에 써요. 명세서가 있으면 그 달 시급을 씁니다.</span>
+      </div>
+    </div>
+    <div class="card help">
+      <div class="card-head"><h2>앱으로 설치</h2></div>
+      <ol>
+        <li><b>PC (엣지·크롬)</b>: 인터넷 주소로 연 뒤 주소창 오른쪽의 앱 설치 아이콘, 또는 위쪽 "앱으로 설치" 버튼.</li>
+        <li><b>안드로이드 (크롬·삼성 인터넷)</b>: 메뉴(⋮) → 앱 설치 또는 홈 화면에 추가.</li>
+        <li><b>아이폰 (사파리)</b>: 공유 버튼 → 홈 화면에 추가.</li>
+      </ol>
+      <p>설치는 파일을 인터넷 주소(https)로 열었을 때만 돼요. 내 PC에서 파일을 더블클릭해 열면 대시보드는 쓸 수 있지만 설치 버튼은 나오지 않아요.</p>
+      <p class="small" id="inst-state"></p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>모든 기록 지우기</h2></div>
+      <p class="small muted" style="margin-top:0">명세서와 근무 체크가 전부 지워져요. 먼저 백업을 내보내 두세요.</p>
+      <button type="button" class="danger" id="b-wipe">모두 지우기</button>
+    </div>
+    <details class="card">
+      <summary>용어와 계산 방법</summary>
+      <p>잔업은 명세서의 평일연장근무시간, 특근은 토·일(휴일) 근무시간입니다. 총 근무시간은 평일정상 + 잔업 + 특근 시간이고 연차는 시간에 넣지 않았어요. 실수령은 차인지급액이며, 연말정산 환급은 공제에서 빠지는 음수로 넣습니다.</p>
+      <p>근무 체크의 예상 수당은 통상시급 × 시간 × 1.5로 계산한 대략값이에요. 회사 근태 마감일이 말일이 아니면 명세서 시간과 차이가 날 수 있어요.</p>
+    </details>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const nf = new Intl.NumberFormat('ko-KR');
+  const won = (v) => nf.format(Math.round(v));
+  const hrs = (v) => nf.format(Math.round(v * 100) / 100);
+  const signed = (v) => (v > 0 ? '+' : v < 0 ? '-' : '') + nf.format(Math.abs(Math.round(v * 100) / 100));
+  const n = (v) => {
+    if (v == null || v === '') return 0;
+    if (typeof v === 'number') return isFinite(v) ? v : 0;
+    const s = String(v).trim();
+    const hm = s.match(/^(-?)(\d+):(\d{1,2})$/);
+    if (hm) return (hm[1] ? -1 : 1) * ((+hm[2]) + (+hm[3]) / 60);
+    const x = parseFloat(s.replace(/[,\s원시간일h]/g, ''));
+    return isFinite(x) ? x : 0;
+  };
+  const pad = (x) => String(x).padStart(2, '0');
+  // 공휴일 (대체·임시·선거일 포함, 2021~2026). 근무 체크 달력의 빨간 날과 엑셀 불러오기의 특근 판단에 써요.
+  const KR_HOL = new Set(`2021-01-01 2021-02-11 2021-02-12 2021-02-13 2021-03-01 2021-05-05 2021-05-19 2021-06-06 2021-08-15 2021-08-16 2021-09-20 2021-09-21 2021-09-22 2021-10-03 2021-10-04 2021-10-09 2021-10-11 2021-12-25
+2022-01-01 2022-01-31 2022-02-01 2022-02-02 2022-03-01 2022-03-09 2022-05-05 2022-05-08 2022-06-01 2022-06-06 2022-08-15 2022-09-09 2022-09-10 2022-09-11 2022-09-12 2022-10-03 2022-10-09 2022-10-10 2022-12-25
+2023-01-01 2023-01-21 2023-01-22 2023-01-23 2023-01-24 2023-03-01 2023-05-05 2023-05-27 2023-05-29 2023-06-06 2023-08-15 2023-09-28 2023-09-29 2023-09-30 2023-10-02 2023-10-03 2023-10-09 2023-12-25
+2024-01-01 2024-02-09 2024-02-10 2024-02-11 2024-02-12 2024-03-01 2024-04-10 2024-05-05 2024-05-06 2024-05-15 2024-06-06 2024-08-15 2024-09-16 2024-09-17 2024-09-18 2024-10-01 2024-10-03 2024-10-09 2024-12-25
+2025-01-01 2025-01-27 2025-01-28 2025-01-29 2025-01-30 2025-03-01 2025-03-03 2025-05-05 2025-05-06 2025-06-03 2025-06-06 2025-08-15 2025-10-03 2025-10-05 2025-10-06 2025-10-07 2025-10-08 2025-10-09 2025-12-25
+2026-01-01 2026-02-16 2026-02-17 2026-02-18 2026-03-01 2026-03-02 2026-05-05 2026-05-24 2026-05-25 2026-06-03 2026-06-06 2026-08-15 2026-08-17 2026-09-24 2026-09-25 2026-09-26 2026-10-03 2026-10-05 2026-10-09 2026-12-25`.split(/\s+/));
+  const monthLabel = (m) => (+String(m).slice(5, 7)) + '월';
+  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+  /* ---------- fields ---------- */
+  const META = [['month', '귀속월', 'month'], ['pay_date', '지급일', 'date']];
+  const PAYF = [['base', '기본급'], ['ot_pay', '평일연장수당'], ['holiday_pay', '휴일근무수당'], ['family_allow', '가족수당'], ['tenure_allow', '근속수당'], ['other_allow', '기타 지급'], ['gross', '지급합계']];
+  const DEDF = [['pension', '국민연금'], ['health', '건강보험'], ['health_adj', '건강보험정산'], ['ltc', '장기요양'], ['ltc_adj', '장기요양정산'], ['employment', '고용보험'], ['income_tax', '소득세'], ['local_tax', '지방소득세'], ['yearend_adj', '연말정산(환급은 -)'], ['union_fee', '거우회비'], ['other_deduct', '기타 공제'], ['deductions', '공제합계'], ['net', '차인지급액(실수령)']];
+  const TIMEF = [['reg_days', '평일정상일'], ['reg_hours', '평일정상시간'], ['ot_days', '잔업일'], ['ot_hours', '잔업시간'], ['holiday_days', '특근일'], ['holiday_hours', '특근시간'], ['annual_leave', '연차(일)'], ['hourly_rate', '통상시급']];
+  const PAY = ['base', 'ot_pay', 'holiday_pay', 'family_allow', 'tenure_allow', 'other_allow'];
+  const DED = ['pension', 'health', 'health_adj', 'ltc', 'ltc_adj', 'employment', 'income_tax', 'local_tax', 'yearend_adj', 'union_fee', 'other_deduct'];
+  const NUMF = [...PAYF, ...DEDF, ...TIMEF].map((f) => f[0]);
+  const MONEY = new Set([...PAYF, ...DEDF].map((f) => f[0]).concat(['hourly_rate']));
+
+  /* ---------- storage ---------- */
+  const KEY = 'salary-dashboard-v1';
+  const blank = () => ({ v: 1, payslips: {}, days: {}, settings: { hourly: 0 } });
+  function load() {
+    try {
+      const t = localStorage.getItem(KEY);
+      if (t) {
+        const o = JSON.parse(t);
+        return { v: 1, payslips: o.payslips || {}, days: o.days || {}, settings: Object.assign(blank().settings, o.settings || {}) };
+      }
+    } catch (e) { /* fall through */ }
+    return blank();
+  }
+  let S = load();
+  let askedPersist = false;
+  function persist() {
+    let ok = true;
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { ok = false; }
+    $('save-warn').hidden = ok;
+    if (ok && !askedPersist) { askedPersist = true; try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* optional */ } }
+    return ok;
+  }
+  try { localStorage.setItem(KEY + '-probe', '1'); localStorage.removeItem(KEY + '-probe'); } catch (e) { $('save-warn').hidden = false; }
+
+  const validMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m || ''));
+  const slips = () => Object.values(S.payslips).filter((r) => r && validMonth(r.month)).sort((a, b) => a.month.localeCompare(b.month));
+
+  let toastT = 0;
+  function toast(t, err) { const el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 4000); }
+
+  /* ---------- year ---------- */
+  let year = null;
+  function years() {
+    const ys = new Set(slips().map((r) => r.month.slice(0, 4)));
+    Object.keys(S.days).forEach((d) => ys.add(d.slice(0, 4)));
+    ys.add(todayStr().slice(0, 4));
+    return [...ys].sort();
+  }
+  function renderYear() {
+    const ys = years();
+    if (!year || !ys.includes(year)) {
+      const withSlips = slips().map((r) => r.month.slice(0, 4));
+      year = withSlips.length ? withSlips[withSlips.length - 1] : todayStr().slice(0, 4);
+    }
+    const sel = $('year');
+    sel.replaceChildren(...ys.map((y) => new Option(y + '년', y)));
+    sel.value = year;
+  }
+  $('year').addEventListener('change', (e) => { year = e.target.value; renderAll(); });
+
+  /* ---------- my records per month ---------- */
+  function myMonth(ym) {
+    let ot = 0, hol = 0, leave = 0, days = 0;
+    for (const k in S.days) {
+      if (k.slice(0, 7) !== ym) continue;
+      const d = S.days[k];
+      ot += n(d.ot); hol += n(d.hol); leave += n(d.leave); days++;
+    }
+    return { ot, hol, leave, days };
+  }
+  function rateFor(ym) {
+    const all = slips();
+    const exact = S.payslips[ym];
+    if (exact && n(exact.hourly_rate)) return n(exact.hourly_rate);
+    const before = all.filter((r) => r.month <= ym && n(r.hourly_rate));
+    if (before.length) return n(before[before.length - 1].hourly_rate);
+    if (n(S.settings.hourly)) return n(S.settings.hourly);
+    const anyR = all.filter((r) => n(r.hourly_rate));
+    return anyR.length ? n(anyR[anyR.length - 1].hourly_rate) : 0;
+  }
+
+  /* ---------- dashboard ---------- */
+  function computeMonthly() {
+    const all = slips();
+    return all.map((r, i) => {
+      const p = all[i - 1];
+      const est = !!r.est;
+      const reg = n(r.reg_hours), ot = n(r.ot_hours), hol = n(r.holiday_hours);
+      return {
+        month: r.month, label: monthLabel(r.month), year: r.month.slice(0, 4), est,
+        gross: n(r.gross), net: est ? null : n(r.net), deductions: est ? null : n(r.deductions),
+        gross_change: p ? n(r.gross) - n(p.gross) : null,
+        net_change: p && !est && !p.est ? n(r.net) - n(p.net) : null,
+        reg_hours: reg, ot_hours: ot, holiday_hours: hol, total_hours: reg + ot + hol,
+        ot_pay: n(r.ot_pay), holiday_pay: n(r.holiday_pay), leave: n(r.annual_leave)
+      };
+    });
+  }
+
+  function renderDash() {
+    const monthly = computeMonthly().filter((r) => r.year === year);
+    const sum = (k) => monthly.reduce((s, r) => s + r[k], 0);
+    const set = (id, t) => { $(id).textContent = t; };
+    const lede = $('lede');
+    lede.replaceChildren();
+    let myLeave = 0;
+    for (const k in S.days) if (k.slice(0, 4) === year) myLeave += n(S.days[k].leave);
+    set('k-myleave', hrs(myLeave));
+    if (!monthly.length) {
+      lede.textContent = `${year}년에 저장된 명세서가 아직 없어요. 명세서 탭에서 입력하거나, 백업·설치 탭에서 백업 파일을 불러오세요.`;
+      ['k-gross', 'k-net', 'k-avg', 'k-lab', 'k-lnet', 'k-lchg', 'k-hours', 'k-reg', 'k-ot', 'k-otpay', 'k-hol', 'k-holpay', 'k-leave'].forEach((id) => set(id, '—'));
+      set('k-period', '—');
+    } else {
+      const last = monthly[monthly.length - 1];
+      const period = monthly.length === 1 ? last.label : monthly[0].label + '~' + last.label;
+      const actual = monthly.filter((r) => !r.est), estN = monthly.length - actual.length;
+      const netSum = actual.reduce((s, r) => s + r.net, 0);
+      const b = (t, cls) => { const e = document.createElement('b'); e.textContent = t; if (cls) e.className = cls; return e; };
+      if (actual.length) {
+        lede.append(`${year}년 ${period} 누적 실수령은 `, b(won(netSum) + '원'), estN ? `(명세서 ${actual.length}개월)` : '', ', 총 ', b(hrs(sum('total_hours')) + '시간'), ' 일했습니다.');
+        if (last.net_change != null) lede.append(` 최근 달(${last.label}) 실수령은 전월 대비 `, b(signed(last.net_change) + '원', last.net_change >= 0 ? 'good' : 'bad'), '입니다.');
+      } else {
+        lede.append(`${year}년 ${period} 지급총액은 약 `, b(won(sum('gross')) + '원'), '(근무시간표 월급계산서 추정, 세전)이고, 잔업 ', b(hrs(sum('ot_hours')) + '시간'), ' · 특근 ', b(hrs(sum('holiday_hours')) + '시간'), ' 일했습니다.');
+      }
+      set('k-gross', won(sum('gross')));
+      set('k-period', `${period} · ${monthly.length}개월${estN ? ` · 추정 ${estN}개월` : ''}`);
+      set('k-net', actual.length ? won(netSum) : '—');
+      set('k-avg', actual.length ? won(netSum / actual.length) : '—');
+      set('k-lab', last.label);
+      set('k-lnet', last.net == null ? '—' : won(last.net));
+      $('k-net').nextElementSibling.hidden = !actual.length;
+      $('k-lnet').nextElementSibling.hidden = last.net == null;
+      $('k-avg').parentElement.hidden = !actual.length;
+      $('k-lchg').parentElement.hidden = last.net == null;
+      $('k-regfoot').hidden = !actual.length;
+      $('k-regest').hidden = !estN;
+      const chg = $('k-lchg');
+      chg.textContent = last.net_change == null ? '—' : signed(last.net_change);
+      chg.className = last.net_change > 0 ? 'good' : last.net_change < 0 ? 'bad' : '';
+      set('k-hours', hrs(sum('total_hours')));
+      set('k-reg', hrs(sum('reg_hours')));
+      set('k-ot', hrs(sum('ot_hours')));
+      set('k-otpay', won(sum('ot_pay')));
+      set('k-hol', hrs(sum('holiday_hours')));
+      set('k-holpay', won(sum('holiday_pay')));
+      set('k-leave', hrs(sum('leave')));
+    }
+    drawCharts(monthly);
+    renderNotes();
+    renderMonthlyTable(monthly);
+    renderYearTable();
+  }
+
+  function renderYearTable() {
+    const tb = $('y-rows'); tb.replaceChildren();
+    const by = {};
+    computeMonthly().forEach((r) => {
+      const o = by[r.year] || (by[r.year] = { n: 0, gross: 0, net: 0, act: 0, est: 0, ot: 0, hol: 0, leave: 0 });
+      o.n++; o.gross += r.gross; o.ot += r.ot_hours; o.hol += r.holiday_hours; o.leave += r.leave;
+      if (r.est) o.est++; else { o.act++; o.net += r.net; }
+    });
+    const ys = Object.keys(by).sort();
+    $('y-card').hidden = ys.length < 2;
+    ys.forEach((y) => {
+      const o = by[y]; const tr = document.createElement('tr');
+      const c = (t, cls) => { const td = document.createElement('td'); td.textContent = t; if (cls) td.className = cls; tr.append(td); return td; };
+      c(y + '년' + (y === year ? ' ◀' : ''), y === year ? 'good' : '');
+      c(String(o.n)); c(won(o.gross)); c(o.act ? won(o.net) : '—'); c(hrs(o.ot)); c(hrs(o.hol)); c(hrs(o.leave));
+      const td = c(''); const sp = document.createElement('span');
+      sp.className = 'pill ' + (o.est ? 'warn' : 'good');
+      sp.textContent = o.est && o.act ? `명세서 ${o.act} · 추정 ${o.est}` : o.est ? '월급계산서 추정' : '명세서';
+      td.append(sp);
+      tr.style.cursor = 'pointer';
+      tr.addEventListener('click', () => { year = y; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      tb.append(tr);
+    });
+  }
+
+  function renderNotes() {
+    const ul = $('notes'); ul.replaceChildren();
+    const all = slips();
+    const estN = all.filter((r) => r.est && r.month.slice(0, 4) === year).length;
+    if (estN) { const li = document.createElement('li'); li.textContent = `흐린 막대 ${estN}개월은 근무시간표 월급계산서로 추정한 세전 금액이에요. 실수령은 알 수 없어 비워 두었어요.`; ul.append(li); }
+    all.forEach((r, i) => {
+      if (r.month.slice(0, 4) !== year) return;
+      const prev = all[i - 1], lab = monthLabel(r.month);
+      const add = (t) => { const li = document.createElement('li'); li.textContent = t; ul.append(li); };
+      const adj = n(r.yearend_adj);
+      if (adj < 0) add(`${lab}: 연말정산 환급 ${won(-adj)}원이 공제에서 빠져 실수령이 그만큼 늘었습니다.`);
+      if (adj > 0) add(`${lab}: 연말정산 추가 납부 ${won(adj)}원이 공제에 더해졌습니다.`);
+      if (n(r.other_allow)) add(`${lab}: 기타 지급 ${won(n(r.other_allow))}원이 더해졌습니다.`);
+      if (prev && !r.est && !prev.est && n(r.hourly_rate) && n(prev.hourly_rate) && n(r.hourly_rate) !== n(prev.hourly_rate)) add(`${lab}: 통상시급 ${won(n(prev.hourly_rate))}원 → ${won(n(r.hourly_rate))}원.`);
+    });
+  }
+
+  function cmpPill(ym, slipOt, slipHol) {
+    const my = myMonth(ym);
+    if (!my.days) return { text: '—', cls: 'muted' };
+    const dOt = slipOt - my.ot, dHol = slipHol - my.hol;
+    if (Math.abs(dOt) < 0.01 && Math.abs(dHol) < 0.01) return { text: '일치', cls: 'good' };
+    if (dOt < 0 || dHol < 0) return { text: '명세서가 적음', cls: 'bad' };
+    return { text: '명세서가 많음', cls: 'warn' };
+  }
+
+  function renderMonthlyTable(monthly) {
+    const tb = $('m-rows'); tb.replaceChildren();
+    if (!monthly.length) {
+      const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 10; td.className = 'empty';
+      td.textContent = '저장된 명세서가 없습니다.'; tr.append(td); tb.append(tr); return;
+    }
+    monthly.forEach((r) => {
+      const tr = document.createElement('tr');
+      const c = (t, cls) => { const td = document.createElement('td'); td.textContent = t; if (cls) td.className = cls; tr.append(td); return td; };
+      const lab = c(r.label);
+      if (r.est) { const sp = document.createElement('span'); sp.className = 'pill warn'; sp.textContent = '추정'; sp.style.marginLeft = '6px'; lab.append(sp); }
+      c(won(r.gross));
+      c(r.gross_change == null ? '—' : signed(r.gross_change), r.gross_change > 0 ? 'good' : r.gross_change < 0 ? 'bad' : '');
+      c(r.net == null ? '—' : won(r.net));
+      c(r.net_change == null ? '—' : signed(r.net_change), r.net_change > 0 ? 'good' : r.net_change < 0 ? 'bad' : '');
+      c(hrs(r.ot_hours)); c(hrs(r.holiday_hours)); c(hrs(r.leave)); c(hrs(r.total_hours));
+      const p = cmpPill(r.month, r.ot_hours, r.holiday_hours);
+      const td = c(''); const sp = document.createElement('span'); sp.className = 'pill ' + p.cls; sp.textContent = p.text;
+      if (p.text === '—') { sp.className = 'muted'; }
+      td.append(sp);
+      td.style.cursor = 'pointer'; td.title = '근무 체크에서 보기';
+      td.addEventListener('click', () => { cur = r.month; showTab('work'); });
+      tb.append(tr);
+    });
+  }
+
+  /* ---------- charts ---------- */
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))); const f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+  function barChart(box, rows, opt) {
+    box.replaceChildren();
+    if (!rows.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = '저장된 명세서가 생기면 그래프가 나타납니다.'; box.append(d); return; }
+    const W = Math.max(280, box.clientWidth || 320), H = 230, mt = 20, mb = 24, mr = 6;
+    const totals = rows.map((r) => opt.mode === 'stack' ? opt.series.reduce((s, x) => s + (r[x.key] || 0), 0) : Math.max(...opt.series.map((x) => r[x.key] || 0)));
+    const maxV = Math.max(1, ...totals) * 1.12;
+    const step = niceStep(maxV / 4);
+    const top = Math.ceil(maxV / step) * step;
+    const ticks = []; for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);
+    const tl = ticks.map(opt.tick);
+    const ml = Math.max(...tl.map((t) => t.length)) * 6.6 + 10;
+    const y = (v) => mt + (H - mt - mb) * (1 - v / top);
+    const svg = mk('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': opt.aria });
+    ticks.forEach((v, i) => { mk('line', { x1: ml, x2: W - mr, y1: y(v), y2: y(v), class: 'grid' }, svg); const t = mk('text', { x: ml - 6, y: y(v) + 4, 'text-anchor': 'end' }, svg); t.textContent = tl[i]; });
+    const band = (W - mr - ml) / rows.length, padx = band * 0.22, bw = band - padx * 2;
+    rows.forEach((r, i) => {
+      const x0 = ml + band * i + padx;
+      if (opt.mode === 'group') {
+        const sw = bw / opt.series.length;
+        opt.series.forEach((s, j) => { const v = r[s.key]; if (v == null) return; mk('rect', { x: x0 + sw * j + 1, width: Math.max(1, sw - 2), y: y(v), height: Math.max(0, y(0) - y(v)), rx: 2, style: `fill:${s.color}${r.est ? ';opacity:.45' : ''}` }, svg); });
+      } else {
+        let acc = 0;
+        opt.series.forEach((s) => { const v = r[s.key]; mk('rect', { x: x0, width: bw, y: y(acc + v), height: Math.max(0, y(acc) - y(acc + v)), style: `fill:${s.color}` }, svg); acc += v; });
+        if (bw >= 22) { const t = mk('text', { x: x0 + bw / 2, y: y(acc) - 5, 'text-anchor': 'middle' }, svg); t.textContent = opt.short(acc); }
+      }
+      const lab = mk('text', { x: ml + band * i + band / 2, y: H - 6, 'text-anchor': 'middle' }, svg);
+      lab.textContent = band < 26 ? String(+r.month.slice(5)) : r.label;
+    });
+    box.append(svg);
+    const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; box.append(tip);
+    rows.forEach((r, i) => {
+      const hit = mk('rect', { x: ml + band * i, y: mt, width: band, height: H - mt - mb, style: 'fill:transparent' }, svg);
+      const show = (ev) => {
+        tip.replaceChildren();
+        const t = document.createElement('div'); t.className = 't'; t.textContent = `${r.year}년 ${r.label}${r.est ? ' · 추정' : ''}`; tip.append(t);
+        opt.tip(r).forEach(([k, v]) => { const row = document.createElement('div'); row.className = 'r'; const a = document.createElement('span'); a.textContent = k; const b = document.createElement('span'); b.textContent = v; row.append(a, b); tip.append(row); });
+        tip.hidden = false;
+        const rect = box.getBoundingClientRect();
+        tip.style.left = Math.max(0, Math.min(box.clientWidth - tip.offsetWidth, ev.clientX - rect.left + 12)) + 'px';
+        tip.style.top = Math.max(0, ev.clientY - rect.top - 12) + 'px';
+      };
+      hit.addEventListener('pointerenter', show); hit.addEventListener('pointermove', show);
+      hit.addEventListener('pointerleave', () => { tip.hidden = true; });
+    });
+  }
+  let lastMonthly = [];
+  function drawCharts(monthly) {
+    lastMonthly = monthly;
+    if ($('dash').hidden) return;
+    barChart($('pay-chart'), monthly, {
+      mode: 'group', aria: '월별 지급총액과 실수령 막대 그래프',
+      series: [{ key: 'gross', color: 'var(--gross)' }, { key: 'net', color: 'var(--net)' }],
+      tick: (v) => nf.format(Math.round(v / 10000)) + '만', short: (v) => Math.round(v / 10000) + '만',
+      tip: (r) => r.est
+        ? [['지급총액(추정, 세전)', won(r.gross) + '원'], ['잔업·특근수당', won(r.ot_pay + r.holiday_pay) + '원'], ['실수령', '알 수 없음']]
+        : [['지급총액', won(r.gross) + '원'], ['공제', won(r.deductions) + '원'], ['실수령', won(r.net) + '원'], ['실수령 전월 대비', r.net_change == null ? '—' : signed(r.net_change) + '원']]
+    });
+    barChart($('hours-chart'), monthly, {
+      mode: 'stack', aria: '월별 정상·잔업·특근 근무시간 누적 막대 그래프',
+      series: [{ key: 'reg_hours', color: 'var(--reg)' }, { key: 'ot_hours', color: 'var(--ot)' }, { key: 'holiday_hours', color: 'var(--hol)' }],
+      tick: (v) => nf.format(v) + 'h', short: (v) => hrs(v),
+      tip: (r) => [['정상', hrs(r.reg_hours) + '시간'], ['잔업', hrs(r.ot_hours) + '시간'], ['특근', hrs(r.holiday_hours) + '시간'], ['합계', hrs(r.total_hours) + '시간']]
+    });
+  }
+  let rzT = 0;
+  window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => drawCharts(lastMonthly), 150); });
+
+  /* ---------- work check ---------- */
+  let cur = todayStr().slice(0, 7);
+  let sel = null;
+  const addMonth = (ym, d) => { let [y, m] = ym.split('-').map(Number); m += d; while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; } return `${y}-${pad(m)}`; };
+  $('m-prev').addEventListener('click', () => { cur = addMonth(cur, -1); sel = null; renderWork(); });
+  $('m-next').addEventListener('click', () => { cur = addMonth(cur, 1); sel = null; renderWork(); });
+  $('m-today').addEventListener('click', () => { cur = todayStr().slice(0, 7); sel = todayStr(); renderWork(); });
+
+  function sumBox(k, v, f, fcls) {
+    const d = document.createElement('div'); d.className = 'sum';
+    const a = document.createElement('div'); a.className = 'k'; a.textContent = k;
+    const b = document.createElement('div'); b.className = 'v'; b.textContent = v;
+    d.append(a, b);
+    if (f) { const c = document.createElement('div'); c.className = 'f ' + (fcls || 'muted'); c.textContent = f; d.append(c); }
+    return d;
+  }
+  function diffText(slipV, mine, unit) {
+    const d = slipV - mine;
+    if (Math.abs(d) < 0.01) return ['명세서와 일치', 'good'];
+    return [d < 0 ? `명세서가 ${hrs(-d)}${unit} 적어요 (명세서 ${hrs(slipV)})` : `명세서가 ${hrs(d)}${unit} 많아요 (명세서 ${hrs(slipV)})`, d < 0 ? 'bad' : 'warn'];
+  }
+
+  function renderWork() {
+    const [Y, M] = cur.split('-').map(Number);
+    $('m-title').textContent = `${Y}년 ${M}월`;
+    const my = myMonth(cur);
+    const slip = S.payslips[cur];
+    const rate = rateFor(cur);
+    const box = $('w-sum'); box.replaceChildren();
+    const sOt = slip ? diffText(n(slip.ot_hours), my.ot, '시간') : null;
+    const sHol = slip ? diffText(n(slip.holiday_hours), my.hol, '시간') : null;
+    const sLv = slip ? diffText(n(slip.annual_leave), my.leave, '일') : null;
+    box.append(sumBox('내 잔업', hrs(my.ot) + '시간', sOt ? sOt[0] : null, sOt && sOt[1]));
+    box.append(sumBox('내 특근', hrs(my.hol) + '시간', sHol ? sHol[0] : null, sHol && sHol[1]));
+    box.append(sumBox('내 연차', hrs(my.leave) + '일', sLv ? sLv[0] : null, sLv && sLv[1]));
+    if (rate) {
+      const exp = Math.round(rate * (my.ot + my.hol) * 1.5 / 10) * 10;
+      let f = `시급 ${won(rate)}원 × 1.5 기준`, cls = 'muted';
+      if (slip) { const act = n(slip.ot_pay) + n(slip.holiday_pay); const d = act - exp; f = Math.abs(d) < 20 ? '명세서 수당과 일치' : `명세서 수당 ${won(act)}원 (${signed(d)}원)`; cls = Math.abs(d) < 20 ? 'good' : d < 0 ? 'bad' : 'warn'; }
+      box.append(sumBox('예상 잔업+특근수당', '약 ' + won(exp) + '원', f, cls));
+    } else {
+      box.append(sumBox('예상 잔업+특근수당', '—', '백업·설치 탭에서 통상시급을 넣으면 계산돼요'));
+    }
+    $('w-cmpnote').textContent = slip ? '이 달 명세서와 비교한 결과예요. 회사 근태 마감일이 말일이 아니면 차이가 날 수 있어요.' : '이 달 명세서가 저장되면 내 기록과 비교해 보여줘요.';
+
+    const cal = $('cal'); cal.replaceChildren();
+    ['일', '월', '화', '수', '목', '금', '토'].forEach((d, i) => { const e = document.createElement('div'); e.className = 'dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : ''); e.textContent = d; cal.append(e); });
+    const start = new Date(Y, M - 1, 1).getDay();
+    const days = new Date(Y, M, 0).getDate();
+    for (let i = 0; i < start; i++) { const e = document.createElement('div'); e.className = 'day blank'; e.setAttribute('aria-hidden', 'true'); cal.append(e); }
+    const tStr = todayStr();
+    for (let d = 1; d <= days; d++) {
+      const key = `${cur}-${pad(d)}`;
+      const dow = (start + d - 1) % 7;
+      const rec = S.days[key];
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'day' + (dow === 0 || KR_HOL.has(key) ? ' sun' : dow === 6 ? ' sat' : '') + (key === tStr ? ' today' : '') + (key === sel ? ' sel' : '');
+      const dn = document.createElement('span'); dn.className = 'd'; dn.textContent = d; b.append(dn);
+      const ch = document.createElement('span'); ch.className = 'chips';
+      let label = `${M}월 ${d}일`;
+      if (rec) {
+        if (n(rec.ot)) { const c = document.createElement('span'); c.className = 'c ot'; c.textContent = '잔' + hrs(n(rec.ot)); ch.append(c); label += `, 잔업 ${hrs(n(rec.ot))}시간`; }
+        if (n(rec.hol)) { const c = document.createElement('span'); c.className = 'c hol'; c.textContent = '특' + hrs(n(rec.hol)); ch.append(c); label += `, 특근 ${hrs(n(rec.hol))}시간`; }
+        if (n(rec.leave)) { const c = document.createElement('span'); c.className = 'c lv'; c.textContent = n(rec.leave) === 1 ? '연차' : n(rec.leave) === 0.5 ? '반차' : '연' + n(rec.leave); ch.append(c); label += `, 연차 ${n(rec.leave)}일`; }
+        if (rec.memo) { const m = document.createElement('span'); m.className = 'memo'; m.title = rec.memo; ch.append(m); label += `, 메모 ${rec.memo}`; }
+      }
+      b.append(ch);
+      b.setAttribute('aria-label', label);
+      b.addEventListener('click', () => { sel = key; renderWork(); if (window.innerWidth < 700) $('editor').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+      cal.append(b);
+    }
+    renderEditor();
+  }
+
+  function renderEditor() {
+    const on = !!sel && sel.slice(0, 7) === cur;
+    $('editor').querySelectorAll('button, input').forEach((e) => { e.disabled = !on; });
+    if (!on) { $('e-title').textContent = '날짜를 고르세요'; $('e-ot').textContent = '0시간'; $('e-hol').textContent = '0시간'; $('e-memo').value = ''; setPressed(null); return; }
+    const [, m, d] = sel.split('-').map(Number);
+    const dow = ['일', '월', '화', '수', '목', '금', '토'][new Date(sel + 'T00:00:00').getDay()];
+    $('e-title').textContent = `${m}월 ${d}일 (${dow})`;
+    const rec = S.days[sel] || {};
+    $('e-ot').textContent = hrs(n(rec.ot)) + '시간';
+    $('e-hol').textContent = hrs(n(rec.hol)) + '시간';
+    if (document.activeElement !== $('e-memo')) $('e-memo').value = rec.memo || '';
+    setPressed(rec);
+  }
+  function setPressed(rec) {
+    document.querySelectorAll('#q-leave button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && n(b.dataset.leave) === n(rec.leave))));
+    document.querySelectorAll('#q-ot button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && n(b.dataset.v) === n(rec.ot))));
+    document.querySelectorAll('#q-hol button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && n(b.dataset.v) === n(rec.hol))));
+  }
+  function patchDay(p) {
+    if (!sel) return;
+    const rec = Object.assign({ ot: 0, hol: 0, leave: 0, memo: '' }, S.days[sel] || {}, p);
+    rec.ot = Math.max(0, Math.round(n(rec.ot) * 2) / 2);
+    rec.hol = Math.max(0, Math.round(n(rec.hol) * 2) / 2);
+    rec.leave = Math.max(0, n(rec.leave));
+    rec.memo = String(rec.memo || '').slice(0, 80);
+    if (!rec.ot && !rec.hol && !rec.leave && !rec.memo) delete S.days[sel]; else S.days[sel] = rec;
+    persist();
+    renderWork();
+    renderDash();
+  }
+  document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.step; patchDay({ [k]: n((S.days[sel] || {})[k]) + n(b.dataset.d) }); }));
+  document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.set; const curV = n((S.days[sel] || {})[k]); patchDay({ [k]: curV === n(b.dataset.v) ? 0 : n(b.dataset.v) }); }));
+  document.querySelectorAll('[data-leave]').forEach((b) => b.addEventListener('click', () => patchDay({ leave: n(b.dataset.leave) })));
+  let memoT = 0;
+  $('e-memo').addEventListener('input', () => { clearTimeout(memoT); const v = $('e-memo').value; memoT = setTimeout(() => patchDay({ memo: v }), 400); });
+  $('e-clear').addEventListener('click', () => { if (!sel) return; delete S.days[sel]; persist(); renderWork(); renderDash(); toast('이 날 기록을 지웠어요.'); });
+
+  /* ---------- payslip form ---------- */
+  function buildForm() {
+    const mkField = (grid, [k, lab, type]) => {
+      const l = document.createElement('label'); l.textContent = lab; l.htmlFor = 'f-' + k;
+      const inp = document.createElement('input'); inp.id = 'f-' + k; inp.name = k;
+      if (type === 'month' || type === 'date') inp.type = type; else { inp.type = 'text'; inp.inputMode = 'decimal'; }
+      inp.addEventListener('input', updateChecks);
+      if (MONEY.has(k)) inp.addEventListener('blur', () => { const v = inp.value.trim(); if (v !== '' && !isNaN(n(v))) inp.value = nf.format(n(v)); });
+      l.append(inp); grid.append(l);
+    };
+    META.forEach((f) => mkField($('g-meta'), f));
+    PAYF.forEach((f) => mkField($('g-pay'), f));
+    DEDF.forEach((f) => mkField($('g-ded'), f));
+    TIMEF.forEach((f) => mkField($('g-time'), f));
+  }
+  function readForm() {
+    const r = { month: $('f-month').value, pay_date: $('f-pay_date').value };
+    NUMF.forEach((k) => { r[k] = n($('f-' + k).value); });
+    if (!r.hourly_rate && r.ot_hours > 0 && r.ot_pay > 0) r.hourly_rate = Math.round(r.ot_pay / (r.ot_hours * 1.5));
+    return r;
+  }
+  function fillForm(r) {
+    $('f-month').value = r && r.month || '';
+    $('f-pay_date').value = r && r.pay_date || '';
+    NUMF.forEach((k) => { const v = r ? r[k] : null; $('f-' + k).value = v == null || v === '' ? '' : (MONEY.has(k) ? nf.format(n(v)) : String(n(v))); });
+    updateChecks();
+  }
+  function checks(r) {
+    const near = (a, b) => Math.abs(a - b) < 1;
+    const payS = PAY.reduce((s, k) => s + r[k], 0), dedS = DED.reduce((s, k) => s + r[k], 0);
+    return [
+      { ok: validMonth(r.month), t: validMonth(r.month) ? `귀속월 ${r.month}` : '귀속월을 골라 주세요' },
+      { ok: r.gross > 0 && near(payS, r.gross), t: `지급 항목 합 ${won(payS)} = 지급합계 ${won(r.gross)}` },
+      { ok: near(dedS, r.deductions), t: `공제 항목 합 ${won(dedS)} = 공제합계 ${won(r.deductions)}` },
+      { ok: r.net > 0 && near(r.gross - r.deductions, r.net), t: `지급합계 − 공제합계 = 실수령 ${won(r.net)}` }
+    ];
+  }
+  function updateChecks() {
+    const r = readForm(), list = checks(r);
+    const ul = $('f-checks'); ul.replaceChildren();
+    list.forEach((c) => { const li = document.createElement('li'); li.className = c.ok ? 'ok' : 'no'; li.textContent = (c.ok ? '✓ ' : '✗ ') + c.t; ul.append(li); });
+    const allOk = list.every((c) => c.ok);
+    $('f-save').disabled = !validMonth(r.month);
+    $('f-save').textContent = allOk ? '저장' : '그래도 저장';
+    $('f-hint').textContent = validMonth(r.month) && S.payslips[r.month] ? `${r.month.slice(0, 4)}년 ${monthLabel(r.month)}은 이미 저장돼 있어요. 저장하면 바뀝니다.` : '';
+    $('f-title').textContent = validMonth(r.month) && S.payslips[r.month] ? `${r.month.slice(0, 4)}년 ${monthLabel(r.month)} 명세서 고치기` : '새 명세서 입력';
+  }
+  $('slip-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const r = readForm();
+    if (!validMonth(r.month)) return;
+    r.label = monthLabel(r.month);
+    r.saved_at = new Date().toISOString();
+    const prev = S.payslips[r.month];
+    if (prev && prev.est && !r.net) { r.est = true; r.source = prev.source || '월급계산서'; } // still an estimate until a real payslip is entered
+    S.payslips[r.month] = r;
+    if (persist()) toast(`${r.month.slice(0, 4)}년 ${r.label} 명세서를 저장했어요.`); else toast('저장하지 못했어요.', true);
+    year = r.month.slice(0, 4);
+    renderAll();
+  });
+  $('f-new').addEventListener('click', () => { fillForm(null); $('pdf-note').textContent = '회사에서 받은 명세서 PDF를 고르면 칸이 채워져요. 사진은 직접 입력해 주세요. (PDF 읽기에는 인터넷 연결이 필요해요)'; $('pdf-note').className = 'pdfnote muted'; });
+
+  const armed = new Map();
+  function renderSlipList() {
+    const tb = $('s-rows'); tb.replaceChildren();
+    const all = slips().filter((r) => r.month.slice(0, 4) === year);
+    if (!all.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 9; td.className = 'empty'; td.textContent = `${year}년에 저장된 명세서가 없습니다.`; tr.append(td); tb.append(tr); return; }
+    all.forEach((r) => {
+      const tr = document.createElement('tr');
+      const c = (t) => { const td = document.createElement('td'); td.textContent = t; tr.append(td); return td; };
+      const lab = c(monthLabel(r.month));
+      if (r.est) { const sp = document.createElement('span'); sp.className = 'pill warn'; sp.textContent = '추정'; sp.style.marginLeft = '6px'; lab.append(sp); }
+      c(won(n(r.gross))); c(r.est ? '—' : won(n(r.deductions))); c(r.est ? '—' : won(n(r.net)));
+      c(hrs(n(r.ot_hours))); c(hrs(n(r.holiday_hours))); c(hrs(n(r.annual_leave))); c(n(r.hourly_rate) ? won(n(r.hourly_rate)) : '—');
+      const td = c('');
+      const ed = document.createElement('button'); ed.type = 'button'; ed.textContent = '고치기'; ed.style.marginRight = '6px';
+      ed.addEventListener('click', () => { fillForm(r); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      const del = document.createElement('button'); del.type = 'button';
+      const isArmed = armed.has(r.month);
+      del.textContent = isArmed ? '한 번 더 누르면 삭제' : '삭제';
+      if (isArmed) del.className = 'danger';
+      del.addEventListener('click', () => {
+        if (!armed.has(r.month)) { armed.set(r.month, setTimeout(() => { armed.delete(r.month); renderSlipList(); }, 4000)); renderSlipList(); return; }
+        clearTimeout(armed.get(r.month)); armed.delete(r.month);
+        delete S.payslips[r.month]; persist(); toast(`${r.month.slice(0, 4)}년 ${monthLabel(r.month)} 명세서를 지웠어요.`); renderAll();
+      });
+      td.append(ed, del);
+      tb.append(tr);
+    });
+  }
+
+  /* ---------- PDF auto-fill (best effort, needs internet for pdf.js) ---------- */
+  const LABELS = {
+    '기본급': 'base', '평일연장수당': 'ot_pay', '휴일근무수당': 'holiday_pay', '가족수당': 'family_allow', '근속수당': 'tenure_allow',
+    '기타수당': '+other_allow', '주차수당': '+other_allow', '연차수당': '+other_allow', '자격수당': '+other_allow', '직급수당': '+other_allow', '직무수당': '+other_allow', '통신비': '+other_allow',
+    '지급합계': 'gross', '지급합계액': 'gross',
+    '국민연금': 'pension', '건강보험': 'health', '건강보험정산': 'health_adj', '장기요양보험료': 'ltc', '장기요양보험정산': 'ltc_adj', '고용보험': 'employment',
+    '소득세': 'income_tax', '지방소득세': 'local_tax', '연말정산소득세': '+yearend_adj', '연말정산지방소득세': '+yearend_adj', '거우회비': 'union_fee',
+    '학자금상환': '+other_deduct', '식대공제': '+other_deduct', '작업복공제': '+other_deduct', '기타공제': '+other_deduct',
+    '공제합계': 'deductions', '공제합계액': 'deductions', '차인지급액': 'net',
+    '평일정상근무일': 'reg_days', '평일정상근무일수': 'reg_days', '평일정상근무시간': 'reg_hours',
+    '평일연장근무일': 'ot_days', '평일연장근무일수': 'ot_days', '평일연장근무시간': 'ot_hours',
+    '토일정상근무일': 'holiday_days', '휴일정상근무일수': 'holiday_days', '토일정상근무시간': 'holiday_hours', '휴일정상근무시간': 'holiday_hours',
+    '토일연장근무일': '+holiday_days', '토일연장근무시간': '+holiday_hours', '휴일연장근무시간': '+holiday_hours',
+    '연차': 'annual_leave', '사용연차': 'annual_leave'
+  };
+  const isNumTok = (s) => /^-?[\d,]+(\.\d+)?$/.test(s) || /^-?\d+(\.\d+)?(시간|일)$/.test(s) || /^\d{1,3}:\d{2}$/.test(s);
+  function parseItems(items) {
+    // items: [{str, x, y (top-down), w, h}] — returns {fields, notes}
+    const its = items.map((it) => ({ ...it, t: String(it.str).replace(/\s+/g, ''), cx: it.x + it.w / 2 })).filter((o) => o.t);
+    const out = {}, seen = new Set();
+    its.forEach((it) => {
+      let key = LABELS[it.t];
+      if (!key && /^\d{4}년연말정산(지방)?소득세$/.test(it.t)) key = '+yearend_adj';
+      if (!key) return;
+      const add = key[0] === '+'; key = add ? key.slice(1) : key;
+      if (!add && seen.has(key)) return;
+      const tol = Math.max(3, (it.h || 8) * 0.6);
+      const right = its.filter((o) => o !== it && Math.abs(o.y - it.y) < tol && o.x >= it.x + it.w - 1).sort((a, b) => a.x - b.x);
+      let v = null;
+      if (right.length && isNumTok(right[0].t)) v = right[0];
+      else {
+        const lim = Math.max(30, (it.h || 8) * 4.5);
+        const below = its.filter((o) => isNumTok(o.t) && o.y > it.y + tol && o.y < it.y + lim && Math.abs(o.cx - it.cx) < Math.max(30, it.w * 0.9))
+          .sort((a, b) => (a.y - b.y) || (Math.abs(a.cx - it.cx) - Math.abs(b.cx - it.cx)));
+        if (below.length) v = below[0];
+      }
+      if (!v) return;
+      const val = n(v.t);
+      if (add) out[key] = (out[key] || 0) + val; else { out[key] = val; seen.add(key); }
+    });
+    const text = its.map((o) => o.str).join(' ');
+    const flat = text.replace(/\s+/g, ' ');
+    const mm = flat.match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*급\s*여/);
+    if (mm) out.month = `${mm[1]}-${pad(+mm[2])}`;
+    const pd = flat.match(/지급일자?\s*:?\s*(\d{4})\s*[.\-년]\s*(\d{1,2})\s*[.\-월]\s*(\d{1,2})/);
+    if (pd) out.pay_date = `${pd[1]}-${pad(+pd[2])}-${pad(+pd[3])}`;
+    const hr = flat.match(/평일연장수당\s*([\d,]{4,})\s*\*\s*[\d.]+\s*\*\s*1\.5/);
+    if (hr) out.hourly_rate = n(hr[1]);
+    const notes = [];
+    const payS = PAY.reduce((s, k) => s + (out[k] || 0), 0);
+    const dedS = DED.reduce((s, k) => s + (out[k] || 0), 0);
+    const netOk = out.gross && out.net != null && out.deductions != null && Math.abs(out.gross - out.deductions - out.net) < 1;
+    if (netOk && Math.abs(out.gross - payS) >= 1) { const g = out.gross - payS; out.other_allow = (out.other_allow || 0) + g; notes.push(`지급 항목 중 못 읽은 ${won(g)}원을 기타 지급에 넣었어요`); }
+    if (netOk && Math.abs(out.deductions - dedS) >= 1) {
+      const g = out.deductions - dedS;
+      if (/연말\s*정산/.test(flat)) { out.yearend_adj = (out.yearend_adj || 0) + g; notes.push(`공제 차이 ${won(g)}원을 연말정산으로 넣었어요`); }
+      else { out.other_deduct = (out.other_deduct || 0) + g; notes.push(`공제 항목 중 못 읽은 ${won(g)}원을 기타 공제에 넣었어요`); }
+    }
+    return { fields: out, notes };
+  }
+  window.__parseItems = parseItems; // for testing
+
+  let pdfReady = null;
+  function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.append(s); }); }
+  function ensurePdf() {
+    if (!pdfReady) {
+      const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+      pdfReady = loadScript(base + 'pdf.worker.min.js').then(() => loadScript(base + 'pdf.min.js')).then(() => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'; return window.pdfjsLib; });
+      pdfReady.catch(() => { pdfReady = null; });
+    }
+    return pdfReady;
+  }
+  let pendingPdf = null;
+  function pdfMsg(t, cls) { const el = $('pdf-note'); el.textContent = t; el.className = 'pdfnote ' + (cls || 'muted'); }
+  async function readPdf(file, password) {
+    pdfMsg('PDF 여는 중…');
+    let lib;
+    try { lib = await ensurePdf(); } catch (e) { pdfMsg('PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 직접 입력해 주세요.', 'bad'); return; }
+    let doc;
+    try { doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), password: password || undefined }).promise; }
+    catch (e) {
+      if (e && e.name === 'PasswordException') {
+        pendingPdf = file; $('pdf-pw').hidden = false; $('pdf-retry').hidden = false; $('pdf-pw').focus();
+        pdfMsg(e.code === 2 ? '비밀번호가 맞지 않아요. 다시 입력해 주세요.' : '비밀번호가 걸린 PDF예요. 비밀번호를 넣고 열기를 누르세요.', 'warn');
+        return;
+      }
+      pdfMsg('PDF를 열지 못했어요. 직접 입력해 주세요.', 'bad'); return;
+    }
+    pendingPdf = null; $('pdf-pw').hidden = true; $('pdf-retry').hidden = true; $('pdf-pw').value = '';
+    const items = [];
+    for (let p = 1; p <= Math.min(doc.numPages, 6); p++) {
+      const page = await doc.getPage(p);
+      const vp = page.getViewport({ scale: 1 });
+      const tc = await page.getTextContent();
+      tc.items.forEach((it) => { if (it.str && it.str.trim()) items.push({ str: it.str, x: it.transform[4], y: (p - 1) * 10000 + (vp.height - it.transform[5]), w: it.width, h: it.height || Math.abs(it.transform[3]) }); });
+    }
+    if (items.length < 10) { pdfMsg('글자가 없는 스캔 PDF라 자동으로 읽을 수 없어요. 직접 입력해 주세요.', 'bad'); return; }
+    const { fields, notes } = parseItems(items);
+    const found = Object.keys(fields).length;
+    if (!found) { pdfMsg('명세서 항목을 찾지 못했어요. 직접 입력해 주세요.', 'bad'); return; }
+    const base = validMonth(fields.month) && S.payslips[fields.month] ? Object.assign({}, S.payslips[fields.month]) : {};
+    const r = Object.assign({}, base);
+    NUMF.forEach((k) => { if (fields[k] != null) r[k] = fields[k]; else if (r[k] == null) r[k] = 0; });
+    if (fields.month) r.month = fields.month;
+    if (fields.pay_date) r.pay_date = fields.pay_date;
+    fillForm(r);
+    const ok = checks(readForm()).every((c) => c.ok);
+    pdfMsg(`${found}개 항목을 채웠어요.${notes.length ? ' ' + notes.join('. ') + '.' : ''} ${ok ? '검산이 맞아요. 확인 후 저장하세요.' : '✗ 표시된 부분을 명세서와 비교해 고쳐 주세요.'}`, ok ? 'good' : 'warn');
+  }
+  $('pdf-pick').addEventListener('click', () => $('pdf-input').click());
+  $('pdf-input').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) readPdf(f); });
+  $('pdf-retry').addEventListener('click', () => { if (pendingPdf) readPdf(pendingPdf, $('pdf-pw').value); });
+  $('pdf-pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('pdf-retry').click(); } });
+
+  /* ---------- Excel import into work check ---------- */
+  let xlsxReady = null;
+  function ensureXlsx() {
+    if (!xlsxReady) {
+      xlsxReady = loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js').then(() => window.XLSX);
+      xlsxReady.catch(() => { xlsxReady = null; });
+    }
+    return xlsxReady;
+  }
+  const ROLES = [['date', '날짜'], ['ot', '잔업'], ['hol', '특근'], ['leave', '연차'], ['memo', '메모']];
+  function roleOf(text) {
+    const t = String(text || '').replace(/\s+/g, '');
+    if (!t) return null;
+    if (/날짜|일자|^일$|^date$|근무일$/i.test(t) && !/시간|수당/.test(t)) return 'date';
+    if (/특근|휴일|토일|주말|토요|일요/.test(t)) return 'hol';
+    if (/잔업|연장|야근|^ot$|overtime/i.test(t)) return 'ot';
+    if (/연차|휴가|반차/.test(t)) return 'leave';
+    if (/메모|비고|내용|작업|특이/.test(t)) return 'memo';
+    return null;
+  }
+  function cellInfo(X, cell) {
+    if (!cell || cell.v == null || cell.v === '') return { s: '', num: null, date: null, time: null };
+    const s = String(cell.w != null ? cell.w : cell.v).trim();
+    let date = null, time = null, num = null;
+    if (cell.t === 'n') {
+      num = cell.v;
+      const fmt = cell.z || '';
+      if (fmt && fmt !== 'General' && X.SSF.is_date(fmt)) {
+        const hasDay = /[dy]/i.test(String(fmt).replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, ''));
+        if (hasDay && cell.v >= 1) { const p = X.SSF.parse_date_code(cell.v); if (p) date = { y: p.y, m: p.m, d: p.d }; }
+        else if (!hasDay) time = cell.v * 24;
+      }
+    } else if (cell.t === 'd' && cell.v instanceof Date) {
+      date = { y: cell.v.getFullYear(), m: cell.v.getMonth() + 1, d: cell.v.getDate() };
+    }
+    return { s, num, date, time };
+  }
+  function sheetGrid(X, ws) {
+    if (!ws || !ws['!ref']) return { grid: [], sc: 0 };
+    const R = X.utils.decode_range(ws['!ref']);
+    const grid = [];
+    const maxR = Math.min(R.e.r, R.s.r + 3000), maxC = Math.min(R.e.c, R.s.c + 40);
+    for (let r = R.s.r; r <= maxR; r++) {
+      const row = [];
+      for (let c = R.s.c; c <= maxC; c++) row.push(cellInfo(X, ws[X.utils.encode_cell({ r, c })]));
+      grid.push(row);
+    }
+    return { grid, sc: R.s.c };
+  }
+  const validYMD = (o) => o && o.y >= 2000 && o.y <= 2100 && o.m >= 1 && o.m <= 12 && o.d >= 1 && o.d <= new Date(o.y, o.m, 0).getDate();
+  function parseDateCell(c, y0, m0) {
+    if (!c) return null;
+    if (c.date) return validYMD(c.date) ? c.date : null;
+    const s = c.s; let m, o = null;
+    if ((m = s.match(/(\d{4})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/))) o = { y: +m[1], m: +m[2], d: +m[3] };
+    else if ((m = s.match(/^(\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})\.?$/))) o = { y: 2000 + +m[1], m: +m[2], d: +m[3] };
+    else if ((m = s.match(/^(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})\s*일?/))) o = { y: y0, m: +m[1], d: +m[2] };
+    else if (m0 && (m = s.match(/^(\d{1,2})\s*일?(\s*\(.\))?$/))) o = { y: y0, m: m0, d: +m[1] };
+    return validYMD(o) ? o : null;
+  }
+  function detect(grid, y0, m0) {
+    let best = { row: -1, score: 0, map: {} };
+    for (let r = 0; r < Math.min(grid.length, 20); r++) {
+      const map = {}; let score = 0;
+      grid[r].forEach((c, ci) => { const role = roleOf(c.s); if (role && map[role] == null) { map[role] = ci; score += role === 'date' ? 2 : 1; } });
+      if (score > best.score) best = { row: r, score, map };
+    }
+    if (best.map.date == null) {
+      const start = best.row + 1; let bc = -1, bn = 0;
+      const cols = grid.reduce((a, r) => Math.max(a, r.length), 0);
+      for (let c = 0; c < cols; c++) {
+        let k = 0;
+        for (let r = start; r < Math.min(grid.length, start + 80); r++) if (parseDateCell(grid[r] && grid[r][c], y0, m0)) k++;
+        if (k > bn) { bn = k; bc = c; }
+      }
+      if (bc >= 0 && bn >= 3) best.map.date = bc;
+    }
+    return best;
+  }
+  function hoursOf(c) {
+    if (!c || (!c.s && c.num == null)) return { v: 0 };
+    if (c.time != null) return { v: Math.round(c.time * 100) / 100 };
+    const s = c.s.replace(/\s+/g, '');
+    if (!s || /^[-–—x×]$/i.test(s)) return { v: 0 };
+    const hm = s.match(/^(\d+):(\d{2})/); if (hm) return { v: +hm[1] + (+hm[2]) / 60 };
+    const x = s.match(/-?\d+(\.\d+)?/); if (x) return { v: Math.max(0, parseFloat(x[0])) };
+    if (/^[oO○●◯✓✔vV√]$/.test(s) || /특근|출근/.test(s)) return { v: 8, mark: true };
+    return { v: 0 };
+  }
+  function leaveOf(c) {
+    if (!c) return 0;
+    const s = c.s.replace(/\s+/g, '');
+    if (!s || /^[-–—x×]$/i.test(s)) return 0;
+    if (/반반차/.test(s)) return 0.25;
+    if (/반차/.test(s)) return 0.5;
+    const x = s.match(/^\d+(\.\d+)?/);
+    if (x) { const v = parseFloat(x[0]); return v > 1 ? Math.min(1, v / 8) : v; }
+    if (/연차|휴가|^[oO○●◯✓✔vV√]$/.test(s)) return 1;
+    return 0;
+  }
+
+  let XL = null; // { sheets:[{name, grid, sc, det, month, year}], override, result }
+  function xlMsg(t, cls) { const el = $('xl-note'); el.textContent = t; el.className = 'small ' + (cls || 'muted'); }
+  async function readWorkbook(file) {
+    const X = await ensureXlsx();
+    const buf = new Uint8Array(await file.arrayBuffer());
+    if (/\.csv$/i.test(file.name) || file.type === 'text/csv') {
+      let txt = new TextDecoder('utf-8').decode(buf);
+      if (txt.includes('�')) { try { txt = new TextDecoder('euc-kr').decode(buf); } catch (e) { /* keep utf-8 */ } }
+      return { X, wb: X.read(txt.replace(/^﻿/, ''), { type: 'string', cellNF: true }) };
+    }
+    return { X, wb: X.read(buf, { type: 'array', cellNF: true }) };
+  }
+  const isWeekend = (o) => { const w = new Date(o.y, o.m - 1, o.d).getDay(); return w === 0 || w === 6 || KR_HOL.has(`${o.y}-${pad(o.m)}-${pad(o.d)}`); };
+  function xlParse() {
+    const y0 = +$('xl-year').value;
+    const only = XL.range || '';
+    const seen = {}; const years = new Set(); let skipped = 0, marks = 0, split = 0, memoLeave = 0;
+    XL.sheets.forEach((sh) => {
+      const det = detect(sh.grid, sh.year || y0, sh.month);
+      sh.det = det;
+      const map = XL.override || det.map;
+      if (map.date == null) return;
+      for (let r = Math.max(0, det.row + 1); r < sh.grid.length; r++) {
+        const row = sh.grid[r];
+        const date = parseDateCell(row[map.date], sh.year || y0, sh.month);
+        if (!date) { if (row.some((c) => c.s)) skipped++; continue; }
+        years.add(String(date.y));
+        if (only && String(date.y) !== only) continue;
+        const key = `${date.y}-${pad(date.m)}-${pad(date.d)}`;
+        const rec = seen[key] || (seen[key] = { ot: 0, hol: 0, leave: 0, memo: '' });
+        const memo = map.memo != null && row[map.memo] ? row[map.memo].s : '';
+        if (map.ot != null) {
+          const h = hoursOf(row[map.ot]).v;
+          // one hours column for both: weekends and days noted "특근" count as 특근
+          if (h && map.hol == null && (isWeekend(date) || /특근/.test(memo))) { rec.hol += h; split++; }
+          else rec.ot += h;
+        }
+        if (map.hol != null) { const h = hoursOf(row[map.hol]); rec.hol += h.v; if (h.mark) marks++; }
+        if (map.leave != null) rec.leave = Math.min(1, rec.leave + leaveOf(row[map.leave]));
+        else if (memo) {
+          const lv = /반반차/.test(memo) ? 0.25 : /반차/.test(memo) ? 0.5 : /연차/.test(memo) && !/연차수당/.test(memo) ? 1 : 0;
+          if (lv) { rec.leave = Math.min(1, rec.leave + lv); memoLeave++; }
+        }
+        if (memo && memo !== '주말') rec.memo = (rec.memo ? rec.memo + ' / ' : '') + memo;
+      }
+    });
+    XL.result = { seen, skipped, marks, split, memoLeave, years: [...years].sort() };
+    renderXl();
+  }
+  function renderXl() {
+    $('xl-preview').hidden = false;
+    // column mapping selects, based on the first sheet that has a header/date column
+    const main = XL.sheets.find((s) => s.det && s.det.map.date != null) || XL.sheets[0];
+    const map = XL.override || (main.det ? main.det.map : {});
+    const hdr = main.det && main.det.row >= 0 ? main.grid[main.det.row] : (main.grid[0] || []);
+    const cols = main.grid.reduce((a, r) => Math.max(a, r.length), 0);
+    const box = $('xl-map'); box.replaceChildren();
+    ROLES.forEach(([role, lab]) => {
+      const l = document.createElement('label'); l.textContent = lab;
+      const sel = document.createElement('select'); sel.id = 'xl-map-' + role;
+      sel.append(new Option('없음', ''));
+      for (let c = 0; c < cols; c++) {
+        const h = hdr[c] && hdr[c].s ? hdr[c].s : '';
+        sel.append(new Option(`${window.XLSX.utils.encode_col(c + main.sc)}열${h ? ' · ' + h.slice(0, 14) : ''}`, String(c)));
+      }
+      sel.value = map[role] == null ? '' : String(map[role]);
+      sel.addEventListener('change', () => {
+        const cur0 = Object.assign({}, XL.override || map);
+        if (sel.value === '') delete cur0[role]; else cur0[role] = +sel.value;
+        XL.override = cur0; xlParse();
+      });
+      l.append(sel); box.append(l);
+    });
+    $('xl-sheetinfo').textContent = XL.sheets.length > 1 ? `(시트 ${XL.sheets.length}개 모두 읽음, 기준: ${main.name})` : '';
+
+    const { seen, skipped, marks, split, memoLeave, years } = XL.result;
+    const rs = $('xl-range');
+    rs.replaceChildren(new Option(years.length > 1 ? `전체 (${years[0]}~${years[years.length - 1]})` : '전체', ''), ...years.map((y) => new Option(y + '년', y)));
+    rs.value = XL.range || '';
+    const months = {};
+    Object.entries(seen).forEach(([k, v]) => { const m = k.slice(0, 7); const o = months[m] || (months[m] = { n: 0, ot: 0, hol: 0, leave: 0 }); o.n++; o.ot += v.ot; o.hol += v.hol; o.leave += v.leave; });
+    const tb = $('xl-rows'); tb.replaceChildren();
+    const keys = Object.keys(months).sort();
+    keys.forEach((m) => {
+      const o = months[m]; const tr = document.createElement('tr');
+      const c = (t, cls) => { const td = document.createElement('td'); td.textContent = t; if (cls) td.className = cls; tr.append(td); };
+      c(`${m.slice(0, 4)}년 ${monthLabel(m)}`); c(String(o.n)); c(hrs(o.ot)); c(hrs(o.hol)); c(hrs(o.leave));
+      const slip = S.payslips[m];
+      if (!slip) c('명세서 없음', 'muted');
+      else {
+        const dO = n(slip.ot_hours) - o.ot, dH = n(slip.holiday_hours) - o.hol;
+        if (Math.abs(dO) < 0.01 && Math.abs(dH) < 0.01) c('일치', 'good');
+        else c(`명세서 잔업 ${hrs(n(slip.ot_hours))} (${signed(dO)}) · 특근 ${hrs(n(slip.holiday_hours))} (${signed(dH)})`, dO < 0 || dH < 0 ? 'bad' : 'warn');
+      }
+      tb.append(tr);
+    });
+    if (!keys.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 6; td.className = 'empty'; td.textContent = '날짜를 찾지 못했어요. 위에서 날짜 칸을 골라 주세요.'; tr.append(td); tb.append(tr); }
+    const total = Object.keys(seen).length;
+    const parts = [`${total}일을 읽었어요.`];
+    if (skipped) parts.push(`날짜가 없는 줄 ${skipped}개(합계·제목 등)는 건너뛰었어요.`);
+    if (marks) parts.push(`특근 칸에 O 표시만 있는 ${marks}일은 8시간으로 넣었어요.`);
+    if (split) parts.push(`특근 칸이 따로 없어서 주말이거나 메모에 "특근"이 있는 ${split}일의 시간은 특근으로 넣었어요.`);
+    if (memoLeave) parts.push(`메모의 연차·반차·반반차 ${memoLeave}건을 연차로 넣었어요.`);
+    const mp = XL.override || map;
+    if (total && mp.ot == null && mp.hol == null && mp.leave == null) parts.push('잔업·특근·연차 칸을 찾지 못했어요. 위에서 골라 주세요.');
+    $('xl-msg').textContent = parts.join(' ');
+    $('xl-msg').className = 'small ' + (total ? 'good' : 'bad');
+    $('xl-apply').disabled = !total;
+    $('xl-apply').textContent = total ? `근무 체크에 넣기 (${total}일)` : '근무 체크에 넣기';
+  }
+  async function readExcel(file) {
+    xlMsg('엑셀 여는 중…');
+    let X, wb;
+    try { ({ X, wb } = await readWorkbook(file)); }
+    catch (e) { xlMsg(xlsxReady === null ? '엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.' : '이 파일을 열지 못했어요. 엑셀(.xlsx)로 다시 저장해서 올려 주세요.', 'bad'); return; }
+    const sheets = wb.SheetNames.map((name) => {
+      const { grid, sc } = sheetGrid(X, wb.Sheets[name]);
+      const ym = name.match(/(20\d{2})\s*[.\-_\/년]\s*(\d{1,2})(?!\d)/);
+      const mm = ym ? [null, ym[2]] : (name.match(/(\d{1,2})\s*월/) || name.match(/^\s*(\d{1,2})\s*$/));
+      const yy = ym ? ym : name.match(/(20\d{2})/);
+      return { name, grid, sc, month: mm && +mm[1] >= 1 && +mm[1] <= 12 ? +mm[1] : null, year: yy ? +yy[1] : null };
+    }).filter((s) => s.grid.length);
+    if (!sheets.length) { xlMsg('빈 파일이에요.', 'bad'); return; }
+    const ys = $('xl-year'); ys.replaceChildren();
+    const ty = +todayStr().slice(0, 4);
+    for (let y = ty - 5; y <= ty + 1; y++) ys.append(new Option(String(y), String(y)));
+    ys.value = cur.slice(0, 4);
+    XL = { sheets, override: null, result: null, range: '' };
+    xlMsg(`${file.name} — 아래 미리보기를 확인하고 넣으세요.`);
+    xlParse();
+    // a workbook spanning several years opens on its latest year
+    const found = XL.result.years;
+    if (found.length > 1) { XL.range = found[found.length - 1]; xlParse(); }
+  }
+  $('xl-range').addEventListener('change', (e) => { if (XL) { XL.range = e.target.value; xlParse(); } });
+  $('xl-pick').addEventListener('click', () => $('xl-input').click());
+  $('xl-input').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) readExcel(f); });
+  $('xl-year').addEventListener('change', () => { if (XL) xlParse(); });
+  $('xl-cancel').addEventListener('click', () => { XL = null; $('xl-preview').hidden = true; xlMsg('날짜가 한 줄에 하나씩 있고 잔업·특근·연차 칸이 있는 표를 읽어요. 넣기 전에 미리 보여드려요. (엑셀 읽기에는 인터넷 연결이 필요해요)'); });
+  $('xl-apply').addEventListener('click', () => {
+    if (!XL || !XL.result) return;
+    const entries = Object.entries(XL.result.seen);
+    entries.forEach(([k, v]) => {
+      const rec = { ot: Math.round(v.ot * 100) / 100, hol: Math.round(v.hol * 100) / 100, leave: v.leave, memo: String(v.memo || (S.days[k] && S.days[k].memo) || '').slice(0, 80) };
+      if (!rec.ot && !rec.hol && !rec.leave && !rec.memo) delete S.days[k]; else S.days[k] = rec;
+    });
+    const ok = persist();
+    const last = entries.map(([k]) => k).sort().pop();
+    if (last) cur = last.slice(0, 7);
+    XL = null; $('xl-preview').hidden = true;
+    renderAll();
+    if (ok) { toast(`${entries.length}일을 근무 체크에 넣었어요.`); xlMsg(`${entries.length}일을 넣었어요. 달력에서 확인하세요.`, 'good'); }
+    else toast('저장하지 못했어요.', true);
+  });
+
+  /* ---------- backup ---------- */
+  function download(name, text) {
+    const blob = new Blob([text], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  $('b-export').addEventListener('click', () => {
+    const d = new Date();
+    download(`근무표백업_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`, JSON.stringify(S, null, 1));
+    toast('백업 파일을 내보냈어요.');
+  });
+  $('b-import').addEventListener('click', () => $('b-file').click());
+  $('b-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const o = JSON.parse(await f.text());
+      const ps = o.payslips && typeof o.payslips === 'object' ? o.payslips : Array.isArray(o) ? Object.fromEntries(o.map((r) => [r.month, r])) : {};
+      let a = 0, b = 0;
+      Object.values(ps).forEach((r) => { if (r && validMonth(r.month)) { const c = {}; c.month = r.month; c.pay_date = String(r.pay_date || ''); NUMF.forEach((k) => { c[k] = n(r[k]); }); c.label = monthLabel(r.month); if (r.est) { c.est = true; c.source = String(r.source || '월급계산서').slice(0, 20); } S.payslips[r.month] = c; a++; } });
+      if (o.days && typeof o.days === 'object') Object.entries(o.days).forEach(([k, v]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v) { S.days[k] = { ot: n(v.ot), hol: n(v.hol), leave: n(v.leave), memo: String(v.memo || '').slice(0, 80) }; b++; } });
+      if (o.settings && n(o.settings.hourly) && !n(S.settings.hourly)) S.settings.hourly = n(o.settings.hourly);
+      if (!a && !b) { toast('백업 파일에서 기록을 찾지 못했어요.', true); return; }
+      persist(); year = null; renderAll();
+      toast(`명세서 ${a}개월, 근무 체크 ${b}일을 불러왔어요.`);
+    } catch (err) { toast('이 파일은 근무표 백업 파일이 아니에요.', true); }
+  });
+  let wipeArmed = 0;
+  $('b-wipe').addEventListener('click', () => {
+    if (!wipeArmed) { $('b-wipe').textContent = '정말 지우려면 한 번 더 누르세요'; wipeArmed = setTimeout(() => { wipeArmed = 0; $('b-wipe').textContent = '모두 지우기'; }, 4000); return; }
+    clearTimeout(wipeArmed); wipeArmed = 0; $('b-wipe').textContent = '모두 지우기';
+    S = blank(); persist(); year = null; renderAll(); toast('모든 기록을 지웠어요.');
+  });
+  $('set-hourly').addEventListener('change', () => { S.settings.hourly = n($('set-hourly').value); $('set-hourly').value = S.settings.hourly ? nf.format(S.settings.hourly) : ''; persist(); renderWork(); });
+  function renderBackup() {
+    $('b-stat').textContent = `지금 저장된 기록: 명세서 ${slips().length}개월, 근무 체크 ${Object.keys(S.days).length}일`;
+    $('set-hourly').value = n(S.settings.hourly) ? nf.format(n(S.settings.hourly)) : '';
+  }
+
+  /* ---------- tabs ---------- */
+  const TABS = ['dash', 'work', 'slips', 'backup'];
+  function showTab(id, noHash) {
+    if (!TABS.includes(id)) id = 'dash';
+    TABS.forEach((t) => { $(t).hidden = t !== id; $('tab-' + t).setAttribute('aria-selected', String(t === id)); });
+    if (!noHash && location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+    if (id === 'dash') drawCharts(lastMonthly);
+    if (id === 'work') renderWork();
+    window.scrollTo({ top: 0 });
+  }
+  TABS.forEach((t) => $('tab-' + t).addEventListener('click', () => showTab(t)));
+  window.addEventListener('hashchange', () => showTab(location.hash.slice(1), true));
+
+  function renderAll() { renderYear(); renderDash(); renderWork(); renderSlipList(); renderBackup(); updateChecks(); }
+
+  /* ---------- install (PWA) ---------- */
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; $('install-btn').hidden = false; $('inst-state').textContent = '이 브라우저에서 바로 설치할 수 있어요. 위의 "앱으로 설치"를 누르세요.'; });
+  $('install-btn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch (e) { /* ignore */ } deferred = null; $('install-btn').hidden = true; });
+  window.addEventListener('appinstalled', () => { $('install-btn').hidden = true; toast('앱으로 설치했어요.'); });
+  const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+  $('inst-state').textContent = standalone ? '지금 설치된 앱으로 열려 있어요.' : location.protocol === 'file:' ? '지금은 내 PC 파일로 열려 있어서 설치 버튼이 나오지 않아요. 인터넷 주소로 올린 뒤 열어 주세요.' : '';
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  /* ---------- built-in records (personal copy only) ---------- */
+  // A personal copy carries <script id="seed-data" type="application/json">. On first open it adds
+  // every month and day this browser doesn't have yet; records already saved here are never overwritten.
+  function applySeed() {
+    const el = document.getElementById('seed-data');
+    if (!el) return;
+    let seed;
+    try { seed = JSON.parse(el.textContent); } catch (e) { return; }
+    const id = String(seed.id || '');
+    let done = null;
+    try { done = localStorage.getItem(KEY + '-seed'); } catch (e) { /* storage blocked: apply in memory */ }
+    if (done === id) return;
+    let a = 0, b = 0;
+    Object.values(seed.payslips || {}).forEach((r) => { if (r && validMonth(r.month) && !S.payslips[r.month]) { S.payslips[r.month] = r; a++; } });
+    Object.entries(seed.days || {}).forEach(([k, v]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && !S.days[k]) { S.days[k] = v; b++; } });
+    if (seed.settings && n(seed.settings.hourly) && !n(S.settings.hourly)) S.settings.hourly = n(seed.settings.hourly);
+    if (persist()) { try { localStorage.setItem(KEY + '-seed', id); } catch (e) { /* ignore */ } }
+    if (a || b) setTimeout(() => toast(`근무시간표 기록을 넣었어요: 근무 체크 ${b}일, 급여 ${a}개월`), 300);
+  }
+
+  /* ---------- start ---------- */
+  buildForm();
+  applySeed();
+  renderAll();
+  showTab(location.hash.slice(1) || 'dash', true);
+})();
+</script>
+</body>
+</html>
