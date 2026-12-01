@@ -1,5 +1,5 @@
 // 근무표 오프라인 캐시: 앱 화면 파일을 저장해 두고, 인터넷이 있으면 새 버전으로 갱신합니다.
-const CACHE = 'geunmupyo-v7';
+const CACHE = 'geunmupyo-v8';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon.png'];
 
 self.addEventListener('install', (e) => {
@@ -19,9 +19,10 @@ self.addEventListener('fetch', (e) => {
   const sameOrigin = url.origin === self.location.origin;
   const isPdfLib = url.hostname === 'cdnjs.cloudflare.com' && url.pathname.includes('/pdf.js/');
   if (!sameOrigin && !isPdfLib) return;
-  // 네트워크 우선, 실패하면 저장본 사용
+  // 네트워크 우선(브라우저 임시 저장본도 건너뜀), 인터넷이 없으면 저장본 사용
+  const net = sameOrigin ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req);
   e.respondWith(
-    fetch(req)
+    net
       .then((res) => {
         if (res && (res.ok || res.type === 'opaque')) {
           const copy = res.clone();

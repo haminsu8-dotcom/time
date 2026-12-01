@@ -1587,7 +1587,14 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   window.addEventListener('appinstalled', () => { $('install-btn').hidden = true; toast('앱으로 설치했어요.'); });
   const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
   $('inst-state').textContent = standalone ? '지금 설치된 앱으로 열려 있어요.' : location.protocol === 'file:' ? '지금은 내 PC 파일로 열려 있어서 설치 버튼이 나오지 않아요. 인터넷 주소로 올린 뒤 열어 주세요.' : '';
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    // 새 버전이 올라오면 한 번 자동으로 새로고침해서 바로 보여줘요
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadController || reloaded) return; reloaded = true; location.reload(); });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); });
+  }
 
   /* ---------- built-in records (personal copy only) ---------- */
   // A personal copy carries <script id="seed-data" type="application/json">. On first open it adds
