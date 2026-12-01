@@ -348,10 +348,14 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     </div>
     <div class="card">
       <div class="cal" id="cal" aria-label="달력"></div>
-      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크하세요. 바로 저장됩니다.</p>
+      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크한 뒤 <b>기록 저장</b>을 누르세요.</p>
     </div>
     <div class="card editor" id="editor">
-      <div class="card-head" style="margin:0"><h2 id="e-title">날짜를 고르세요</h2><button type="button" id="e-clear">이 날 기록 지우기</button></div>
+      <div class="card-head" style="margin:0"><h2 id="e-title">날짜를 고르세요</h2><div class="actions"><button type="button" class="primary" id="e-save">기록 저장</button><button type="button" id="e-clear">이 날 기록 지우기</button></div></div>
+      <div class="banner" id="e-prompt" hidden>
+        <p style="margin:0 0 8px" id="e-prompt-text">저장하지 않은 기록이 있어요.</p>
+        <div class="actions"><button type="button" class="primary" id="e-p-save">저장하고 이동</button><button type="button" id="e-p-drop">저장 안 하고 이동</button><button type="button" id="e-p-stay">계속 고치기</button></div>
+      </div>
       <div class="erow">
         <span class="lab">잔업</span>
         <span class="stepper"><button type="button" data-step="ot" data-d="-0.5" aria-label="잔업 30분 빼기">−</button><span class="val" id="e-ot">0시간</span><button type="button" data-step="ot" data-d="0.5" aria-label="잔업 30분 더하기">+</button></span>
@@ -375,6 +379,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
         <span class="lab">메모</span>
         <input type="text" id="e-memo" placeholder="예: 블럭 탑재, 야간" maxlength="80">
       </div>
+      <p class="small" id="e-status" style="margin:0"></p>
     </div>
   </section>
 
@@ -829,10 +834,16 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   /* ---------- work check ---------- */
   let cur = todayStr().slice(0, 7);
   let sel = null;
+  const DKEY = KEY + '-draft';
+  let draft = null;   // the day being edited, not saved until 기록 저장
+  try {
+    const dr = JSON.parse(localStorage.getItem(DKEY) || 'null');
+    if (dr && /^\d{4}-\d{2}-\d{2}$/.test(dr.date)) { draft = dr; sel = dr.date; cur = dr.date.slice(0, 7); }
+  } catch (e) { /* no draft */ }
   const addMonth = (ym, d) => { let [y, m] = ym.split('-').map(Number); m += d; while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; } return `${y}-${pad(m)}`; };
-  $('m-prev').addEventListener('click', () => { cur = addMonth(cur, -1); sel = null; renderWork(); });
-  $('m-next').addEventListener('click', () => { cur = addMonth(cur, 1); sel = null; renderWork(); });
-  $('m-today').addEventListener('click', () => { cur = todayStr().slice(0, 7); sel = todayStr(); closePicker(); renderWork(); });
+  $('m-prev').addEventListener('click', () => guard(() => { cur = addMonth(cur, -1); sel = null; renderWork(); }));
+  $('m-next').addEventListener('click', () => guard(() => { cur = addMonth(cur, 1); sel = null; renderWork(); }));
+  $('m-today').addEventListener('click', () => guard(() => { cur = todayStr().slice(0, 7); sel = todayStr(); closePicker(); renderWork(); }));
 
   /* month picker: tap the title to jump to any year and month */
   let pickYear = +cur.slice(0, 4);
@@ -859,7 +870,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       if (key === thisM) b.classList.add('this-m');
       if (data.has(key)) { const d = document.createElement('span'); d.className = 'dot'; d.setAttribute('aria-hidden', 'true'); b.append(d); }
       b.setAttribute('aria-label', `${pickYear}년 ${m}월${data.has(key) ? ', 기록 있음' : ''}`);
-      b.addEventListener('click', () => { cur = key; sel = null; closePicker(); renderWork(); });
+      b.addEventListener('click', () => guard(() => { cur = key; sel = null; closePicker(); renderWork(); }));
       grid.append(b);
     }
   }
@@ -877,7 +888,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     if (swX == null) return;
     const t = e.changedTouches[0], dx = t.clientX - swX, dy = t.clientY - swY;
     swX = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { cur = addMonth(cur, dx < 0 ? 1 : -1); sel = null; renderWork(); }
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) guard(() => { cur = addMonth(cur, dx < 0 ? 1 : -1); sel = null; renderWork(); });
   }, { passive: true });
 
   function sumBox(k, v, f, fcls) {
@@ -941,7 +952,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       }
       b.append(ch);
       b.setAttribute('aria-label', label);
-      b.addEventListener('click', () => { sel = key; renderWork(); if (window.innerWidth < 700) $('editor').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+      b.addEventListener('click', () => { if (key === sel) return; guard(() => { sel = key; renderWork(); if (window.innerWidth < 700) $('editor').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); });
       cal.append(b);
     }
     renderEditor();
@@ -997,7 +1008,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       const b = document.createElement('button'); b.type = 'button';
       b.textContent = `${+k.slice(5, 7)}/${+k.slice(8)} ${leaveWord(v)}`;
       b.title = k.slice(0, 4) + '년 ' + (+k.slice(5, 7)) + '월 ' + (+k.slice(8)) + '일 달력에서 보기';
-      b.addEventListener('click', () => { cur = k.slice(0, 7); sel = k; renderWork(); $('cal').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      b.addEventListener('click', () => guard(() => { cur = k.slice(0, 7); sel = k; renderWork(); $('cal').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
       box.append(b);
     });
   }
@@ -1028,42 +1039,88 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   document.querySelectorAll('[data-lvstep]').forEach((b) => b.addEventListener('click', () => setGrant((grantOf(lvYear) || 0) + n(b.dataset.lvstep))));
   $('k-lvcard').addEventListener('click', () => { lvYear = +year; showTab('work'); setTimeout(() => $('lv-card').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
 
+  const savedRec = (d) => { const x = S.days[d] || {}; return { ot: n(x.ot), hol: n(x.hol), leave: n(x.leave), memo: String(x.memo || '') }; };
+  const curRec = () => (draft && draft.date === sel ? draft : savedRec(sel));
+  function isDirty() {
+    if (!draft || !sel || draft.date !== sel) return false;
+    const s = savedRec(sel);
+    return n(draft.ot) !== s.ot || n(draft.hol) !== s.hol || n(draft.leave) !== s.leave || String(draft.memo || '') !== s.memo;
+  }
+  function keepDraft() { try { if (isDirty()) localStorage.setItem(DKEY, JSON.stringify(draft)); else localStorage.removeItem(DKEY); } catch (e) { /* ignore */ } }
+  function editDraft(p) {
+    if (!sel) return;
+    const r = Object.assign({}, curRec(), p, { date: sel });
+    r.ot = Math.max(0, Math.round(n(r.ot) * 2) / 2);
+    r.hol = Math.max(0, Math.round(n(r.hol) * 2) / 2);
+    r.leave = Math.max(0, n(r.leave));
+    r.memo = String(r.memo || '').slice(0, 80);
+    draft = r; keepDraft(); renderEditor();
+  }
+  const dayName = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
+  function saveDraft() {
+    if (!draft || draft.date !== sel) return false;
+    const d = draft.date, rec = { ot: draft.ot, hol: draft.hol, leave: draft.leave, memo: draft.memo };
+    if (!rec.ot && !rec.hol && !rec.leave && !rec.memo) delete S.days[d]; else S.days[d] = rec;
+    const ok = persist();
+    draft = null; keepDraft();
+    renderWork(); renderDash();
+    toast(ok ? `${dayName(d)} 기록을 저장했어요.` : '저장하지 못했어요.', !ok);
+    return ok;
+  }
+  function dropDraft() { draft = null; keepDraft(); }
+  let pendingNav = null;
+  function guard(next) {
+    if (!isDirty()) { dropDraft(); next(); return; }
+    pendingNav = next;
+    $('e-prompt-text').textContent = `${dayName(sel)} 기록을 아직 저장하지 않았어요.`;
+    $('e-prompt').hidden = false;
+    $('editor').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  function endPrompt(action) {
+    $('e-prompt').hidden = true;
+    const next = pendingNav; pendingNav = null;
+    if (action === 'stay') return;
+    if (action === 'save') saveDraft(); else dropDraft();
+    if (next) next();
+  }
+  $('e-p-save').addEventListener('click', () => endPrompt('save'));
+  $('e-p-drop').addEventListener('click', () => endPrompt('drop'));
+  $('e-p-stay').addEventListener('click', () => endPrompt('stay'));
+
   function renderEditor() {
     const on = !!sel && sel.slice(0, 7) === cur;
     $('editor').querySelectorAll('button, input').forEach((e) => { e.disabled = !on; });
-    if (!on) { $('e-title').textContent = '날짜를 고르세요'; $('e-ot').textContent = '0시간'; $('e-hol').textContent = '0시간'; $('e-memo').value = ''; setPressed(null); return; }
+    $('e-p-save').disabled = $('e-p-drop').disabled = $('e-p-stay').disabled = false;
+    const st = $('e-status');
+    if (!on) { $('e-title').textContent = '날짜를 고르세요'; $('e-ot').textContent = '0시간'; $('e-hol').textContent = '0시간'; $('e-memo').value = ''; setPressed(null); st.textContent = ''; return; }
     const [, m, d] = sel.split('-').map(Number);
     const dow = ['일', '월', '화', '수', '목', '금', '토'][new Date(sel + 'T00:00:00').getDay()];
     $('e-title').textContent = `${m}월 ${d}일 (${dow})`;
-    const rec = S.days[sel] || {};
+    const rec = curRec();
     $('e-ot').textContent = hrs(n(rec.ot)) + '시간';
     $('e-hol').textContent = hrs(n(rec.hol)) + '시간';
     if (document.activeElement !== $('e-memo')) $('e-memo').value = rec.memo || '';
     setPressed(rec);
+    const dirty = isDirty();
+    $('e-save').disabled = !dirty;
+    $('e-save').textContent = dirty ? '기록 저장' : '저장됨';
+    $('e-clear').disabled = !S.days[sel] && !dirty;
+    if (dirty) { st.textContent = '● 저장 안 됨 · 기록 저장을 눌러야 달력에 들어가요'; st.className = 'small warn'; }
+    else if (S.days[sel]) { st.textContent = '✓ 저장된 기록이에요'; st.className = 'small good'; }
+    else { st.textContent = '아직 기록이 없는 날이에요'; st.className = 'small muted'; }
   }
   function setPressed(rec) {
     document.querySelectorAll('#q-leave button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && n(b.dataset.leave) === n(rec.leave))));
     document.querySelectorAll('#q-ot button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && n(b.dataset.v) === n(rec.ot))));
     document.querySelectorAll('#q-hol button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && n(b.dataset.v) === n(rec.hol))));
   }
-  function patchDay(p) {
-    if (!sel) return;
-    const rec = Object.assign({ ot: 0, hol: 0, leave: 0, memo: '' }, S.days[sel] || {}, p);
-    rec.ot = Math.max(0, Math.round(n(rec.ot) * 2) / 2);
-    rec.hol = Math.max(0, Math.round(n(rec.hol) * 2) / 2);
-    rec.leave = Math.max(0, n(rec.leave));
-    rec.memo = String(rec.memo || '').slice(0, 80);
-    if (!rec.ot && !rec.hol && !rec.leave && !rec.memo) delete S.days[sel]; else S.days[sel] = rec;
-    persist();
-    renderWork();
-    renderDash();
-  }
-  document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.step; patchDay({ [k]: n((S.days[sel] || {})[k]) + n(b.dataset.d) }); }));
-  document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.set; const curV = n((S.days[sel] || {})[k]); patchDay({ [k]: curV === n(b.dataset.v) ? 0 : n(b.dataset.v) }); }));
-  document.querySelectorAll('[data-leave]').forEach((b) => b.addEventListener('click', () => patchDay({ leave: n(b.dataset.leave) })));
-  let memoT = 0;
-  $('e-memo').addEventListener('input', () => { clearTimeout(memoT); const v = $('e-memo').value; memoT = setTimeout(() => patchDay({ memo: v }), 400); });
-  $('e-clear').addEventListener('click', () => { if (!sel) return; delete S.days[sel]; persist(); renderWork(); renderDash(); toast('이 날 기록을 지웠어요.'); });
+  document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.step; editDraft({ [k]: n(curRec()[k]) + n(b.dataset.d) }); }));
+  document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.set; const v = n(curRec()[k]); editDraft({ [k]: v === n(b.dataset.v) ? 0 : n(b.dataset.v) }); }));
+  document.querySelectorAll('[data-leave]').forEach((b) => b.addEventListener('click', () => editDraft({ leave: n(b.dataset.leave) })));
+  $('e-memo').addEventListener('input', () => editDraft({ memo: $('e-memo').value }));
+  $('e-memo').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (isDirty()) saveDraft(); } });
+  $('e-save').addEventListener('click', () => saveDraft());
+  $('e-clear').addEventListener('click', () => { if (!sel) return; dropDraft(); delete S.days[sel]; persist(); renderWork(); renderDash(); toast('이 날 기록을 지웠어요.'); });
 
   /* ---------- payslip form ---------- */
   function buildForm() {
