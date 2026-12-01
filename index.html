@@ -288,7 +288,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
           <div class="small" id="lv-sub"></div>
         </div>
       </div>
-      <p class="banner" id="lv-setup" style="margin:12px 0 0" hidden>먼저 아래 <b>연차 생기는 날</b>을 골라 주세요. 입사일이나 회사에서 연차가 새로 생기는 날이에요. 회사가 1월 1일 기준이면 "1월 1일"을 누르세요.</p>
+      <p class="banner" id="lv-setup" style="margin:12px 0 0" hidden>먼저 아래에서 <b>입사일</b>(월·일)을 골라 주세요. 연차는 매년 입사일에 새로 생겨요.</p>
       <div class="erow" style="margin-top:14px" id="lv-grantrow">
         <label for="lv-grant" class="lab" style="width:auto">이 해에 생긴 연차</label>
         <span class="stepper">
@@ -299,11 +299,10 @@ details p, .help p { color: var(--muted); font-size: 14px; }
         <span>일</span>
       </div>
       <div class="erow" style="margin-top:8px">
-        <span class="lab" style="width:auto">연차 생기는 날</span>
-        <select id="lv-sm" aria-label="연차 생기는 달"></select>
-        <select id="lv-sd" aria-label="연차 생기는 날짜"></select>
-        <button type="button" id="lv-jan1">1월 1일</button>
-        <span class="small muted">이날부터 다음 해 이날 전날까지 쓴 연차를 빼요</span>
+        <span class="lab" style="width:auto">입사일 (연차 생기는 날)</span>
+        <select id="lv-sm" aria-label="입사 월"></select>
+        <select id="lv-sd" aria-label="입사 일"></select>
+        <span class="small muted">매년 이날부터 다음 해 이날 전날까지 쓴 연차를 빼요</span>
       </div>
       <details style="margin-top:10px">
         <summary class="small">쓴 날 보기 (<span id="lv-count">0</span>번)</summary>
@@ -617,7 +616,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       if (!leaveSet()) {
         $('k-lvlab').textContent = '남은 연차';
         lv.textContent = '—'; lv.className = '';
-        $('k-lvfoot').textContent = '눌러서 연차 생기는 날을 정해 주세요';
+        $('k-lvfoot').textContent = '눌러서 입사일을 정해 주세요';
       } else if (g != null) {
         $('k-lvlab').textContent = `남은 연차 (${ly}년)`;
         lv.textContent = hrs(g - u); lv.className = leaveTone(g - u);
@@ -957,7 +956,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       $('lv-range').textContent = '';
       $('lv-left').textContent = '—'; $('lv-left').className = '';
       $('lv-fill').style.width = '0%';
-      $('lv-sub').textContent = '연차 생기는 날을 고르면 남은 연차를 계산해요';
+      $('lv-sub').textContent = '입사일을 고르면 남은 연차를 계산해요';
       $('lv-sub').className = 'small muted';
       $('lv-sm').value = ''; $('lv-sd').value = '';
       $('lv-count').textContent = '0'; $('lv-list').replaceChildren();
@@ -1010,11 +1009,10 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       S.settings.leaveStart = `${pad(m)}-${pad(d)}`;
       lvYear = leaveYearOf(todayStr());
       persist(); renderLeave(); renderDash();
-      toast(`연차 생기는 날을 ${m}월 ${d}일로 정했어요.`);
+      toast(`입사일을 ${m}월 ${d}일로 정했어요. 매년 이날 연차가 생겨요.`);
     };
     const onStart = () => { if (sm.value && sd.value) save(+sm.value, +sd.value); };
     sm.addEventListener('change', onStart); sd.addEventListener('change', onStart);
-    $('lv-jan1').addEventListener('click', () => save(1, 1));
   })();
   $('lv-prev').addEventListener('click', () => { lvYear--; renderLeave(); });
   $('lv-next').addEventListener('click', () => { lvYear++; renderLeave(); });
