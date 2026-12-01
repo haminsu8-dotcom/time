@@ -109,6 +109,16 @@ th:first-child, td:first-child { text-align: left; }
 /* work check */
 .monthnav { display: flex; align-items: center; gap: 8px; }
 .monthnav .ttl { font-size: 18px; font-weight: 700; min-width: 7.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.ttl-btn { background: transparent; border-color: transparent; padding: 6px 8px; color: var(--fg); }
+.ttl-btn::after { content: ' ▾'; font-size: 12px; color: var(--muted); }
+.ttl-btn[aria-expanded="true"] { border-color: var(--accent); }
+.mpick { margin: 0 0 14px; padding: 12px; background: var(--panel-2); border-radius: var(--r); }
+.mpick-y { display: flex; gap: 8px; align-items: center; justify-content: center; margin-bottom: 10px; }
+.mpick-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mpick-grid button { position: relative; padding: 11px 0; background: var(--panel); font-weight: 600; }
+.mpick-grid button.this-m { border-color: var(--muted); }
+.mpick-grid button[aria-current="true"] { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+.mpick-grid .dot { position: absolute; top: 5px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--ot); }
 .sumrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .sum { background: var(--panel-2); border-radius: 8px; padding: 10px 12px; }
 .sum .k { font-size: 12px; color: var(--muted); }
@@ -245,10 +255,19 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       <div class="card-head">
         <div class="monthnav">
           <button type="button" id="m-prev" aria-label="이전 달">◀</button>
-          <span class="ttl" id="m-title">—</span>
+          <button type="button" class="ttl ttl-btn" id="m-title" aria-expanded="false" aria-controls="m-picker" title="눌러서 연도·월 고르기">—</button>
           <button type="button" id="m-next" aria-label="다음 달">▶</button>
         </div>
         <button type="button" id="m-today">이번 달</button>
+      </div>
+      <div class="mpick" id="m-picker" hidden>
+        <div class="mpick-y">
+          <button type="button" id="mp-prev" aria-label="이전 해">◀</button>
+          <select id="mp-year" aria-label="연도"></select>
+          <button type="button" id="mp-next" aria-label="다음 해">▶</button>
+        </div>
+        <div class="mpick-grid" id="mp-grid"></div>
+        <p class="small muted" style="margin:8px 0 0">주황 점은 기록이 있는 달이에요.</p>
       </div>
       <div class="sumrow" id="w-sum"></div>
       <p class="small muted" id="w-cmpnote" style="margin:10px 0 0"></p>
@@ -807,7 +826,53 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   const addMonth = (ym, d) => { let [y, m] = ym.split('-').map(Number); m += d; while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; } return `${y}-${pad(m)}`; };
   $('m-prev').addEventListener('click', () => { cur = addMonth(cur, -1); sel = null; renderWork(); });
   $('m-next').addEventListener('click', () => { cur = addMonth(cur, 1); sel = null; renderWork(); });
-  $('m-today').addEventListener('click', () => { cur = todayStr().slice(0, 7); sel = todayStr(); renderWork(); });
+  $('m-today').addEventListener('click', () => { cur = todayStr().slice(0, 7); sel = todayStr(); closePicker(); renderWork(); });
+
+  /* month picker: tap the title to jump to any year and month */
+  let pickYear = +cur.slice(0, 4);
+  function monthsWithData() {
+    const s = new Set(Object.keys(S.days).map((k) => k.slice(0, 7)));
+    Object.keys(S.payslips).forEach((m) => s.add(m));
+    return s;
+  }
+  function renderPicker() {
+    const data = monthsWithData();
+    const ys = [...data].map((m) => +m.slice(0, 4)).concat([+cur.slice(0, 4), +todayStr().slice(0, 4)]);
+    const minY = Math.min(...ys), maxY = Math.max(...ys) + 1;
+    pickYear = Math.min(maxY, Math.max(minY, pickYear));
+    const ysel = $('mp-year'); ysel.replaceChildren();
+    for (let y = maxY; y >= minY; y--) ysel.append(new Option(y + '년', String(y)));
+    ysel.value = String(pickYear);
+    $('mp-prev').disabled = pickYear <= minY; $('mp-next').disabled = pickYear >= maxY;
+    const grid = $('mp-grid'); grid.replaceChildren();
+    const thisM = todayStr().slice(0, 7);
+    for (let m = 1; m <= 12; m++) {
+      const key = `${pickYear}-${pad(m)}`;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = m + '월';
+      if (key === cur) b.setAttribute('aria-current', 'true');
+      if (key === thisM) b.classList.add('this-m');
+      if (data.has(key)) { const d = document.createElement('span'); d.className = 'dot'; d.setAttribute('aria-hidden', 'true'); b.append(d); }
+      b.setAttribute('aria-label', `${pickYear}년 ${m}월${data.has(key) ? ', 기록 있음' : ''}`);
+      b.addEventListener('click', () => { cur = key; sel = null; closePicker(); renderWork(); });
+      grid.append(b);
+    }
+  }
+  function openPicker() { pickYear = +cur.slice(0, 4); $('m-picker').hidden = false; $('m-title').setAttribute('aria-expanded', 'true'); renderPicker(); }
+  function closePicker() { $('m-picker').hidden = true; $('m-title').setAttribute('aria-expanded', 'false'); }
+  $('m-title').addEventListener('click', () => ($('m-picker').hidden ? openPicker() : closePicker()));
+  $('mp-prev').addEventListener('click', () => { pickYear--; renderPicker(); });
+  $('mp-next').addEventListener('click', () => { pickYear++; renderPicker(); });
+  $('mp-year').addEventListener('change', (e) => { pickYear = +e.target.value; renderPicker(); });
+
+  /* swipe the calendar left/right to change month */
+  let swX = null, swY = null;
+  $('cal').addEventListener('touchstart', (e) => { const t = e.touches[0]; swX = t.clientX; swY = t.clientY; }, { passive: true });
+  $('cal').addEventListener('touchend', (e) => {
+    if (swX == null) return;
+    const t = e.changedTouches[0], dx = t.clientX - swX, dy = t.clientY - swY;
+    swX = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { cur = addMonth(cur, dx < 0 ? 1 : -1); sel = null; renderWork(); }
+  }, { passive: true });
 
   function sumBox(k, v, f, fcls) {
     const d = document.createElement('div'); d.className = 'sum';
@@ -826,6 +891,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   function renderWork() {
     const [Y, M] = cur.split('-').map(Number);
     $('m-title').textContent = `${Y}년 ${M}월`;
+    if (!$('m-picker').hidden) { pickYear = Y; renderPicker(); }
     const my = myMonth(cur);
     const slip = S.payslips[cur];
     const rate = rateFor(cur);
