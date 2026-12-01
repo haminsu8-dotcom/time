@@ -1,7 +1,7 @@
 {
-  "name": "근무표",
-  "short_name": "근무표",
-  "description": "월급, 잔업·특근·연차를 정리하는 개인 근무표",
+  "name": "근무 및 월급",
+  "short_name": "근무 및 월급",
+  "description": "월급, 잔업·특근·연차를 정리하는 개인 앱",
   "lang": "ko",
   "start_url": "./index.html",
   "scope": "./",

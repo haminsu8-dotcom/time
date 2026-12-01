@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>근무표</title>
+<title>근무 및 월급</title>
 <meta name="theme-color" content="#0e1318">
 <meta name="description" content="급여명세서, 잔업·특근·연차를 정리하는 개인 대시보드">
 <link rel="manifest" href="manifest.webmanifest">
@@ -11,8 +11,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="application-name" content="근무표">
-<meta name="apple-mobile-web-app-title" content="근무표">
+<meta name="application-name" content="근무 및 월급">
+<meta name="apple-mobile-web-app-title" content="근무 및 월급">
 <style>
 /* Layout: one column, sticky tab bar; dashboard → work-check calendar → payslip ledger → backup. Dark-first, steel-blue neutrals. */
 :root {
@@ -45,6 +45,8 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font); font-s
 header.app { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: calc(env(safe-area-inset-top, 0px) + 12px); padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 .hrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
 .hrow .left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dash-top { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.year-sel { font-size: 16px; font-weight: 600; padding: 7px 12px; }
 h1 { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
 h2 { font-size: 16px; font-weight: 600; margin: 0; }
 h3 { font-size: 14px; font-weight: 600; margin: 0; color: var(--muted); }
@@ -187,8 +189,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   <header class="app">
     <div class="hrow">
       <div class="left">
-        <h1>근무표</h1>
-        <select id="year" aria-label="연도"></select>
+        <h1>근무 및 월급</h1>
       </div>
       <button class="primary" id="install-btn" type="button" hidden>앱으로 설치</button>
     </div>
@@ -204,7 +205,10 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 
   <!-- 대시보드 -->
   <section class="panel" id="dash" role="tabpanel" aria-labelledby="tab-dash">
-    <p class="lede" id="lede"></p>
+    <div class="dash-top">
+      <select id="year" class="year-sel" aria-label="대시보드 연도"></select>
+      <p class="lede" id="lede"></p>
+    </div>
     <div class="kpis">
       <div class="kpi c-gross"><div class="k">누적 지급총액 (세전)</div><div class="v"><span id="k-gross">—</span><span class="u">원</span></div><div class="f" id="k-period">—</div></div>
       <div class="kpi c-net"><div class="k">누적 실수령액</div><div class="v"><span id="k-net">—</span><span class="u">원</span></div><div class="f">월평균 <span id="k-avg">—</span>원</div></div>
@@ -398,7 +402,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       </form>
     </div>
     <div class="card">
-      <div class="card-head"><h2>저장된 명세서</h2><span class="muted small">고치기를 누르면 위 칸에 불러와요</span></div>
+      <div class="card-head"><h2>저장된 명세서</h2><select id="year2" class="year-sel" aria-label="명세서 연도"></select></div>
+      <p class="small muted" style="margin:0 0 8px">고치기를 누르면 위 칸에 불러와요</p>
       <div class="tw">
         <table>
           <thead><tr><th>월</th><th>지급합계</th><th>공제합계</th><th>실수령</th><th>잔업h</th><th>특근h</th><th>연차</th><th>시급</th><th></th></tr></thead>
@@ -559,11 +564,13 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       const withSlips = slips().map((r) => r.month.slice(0, 4));
       year = withSlips.length ? withSlips[withSlips.length - 1] : todayStr().slice(0, 4);
     }
-    const sel = $('year');
-    sel.replaceChildren(...ys.map((y) => new Option(y + '년', y)));
-    sel.value = year;
+    ['year', 'year2'].forEach((id) => {
+      const sel = $(id);
+      sel.replaceChildren(...ys.map((y) => new Option(y + '년', y)));
+      sel.value = year;
+    });
   }
-  $('year').addEventListener('change', (e) => { year = e.target.value; renderAll(); });
+  ['year', 'year2'].forEach((id) => $(id).addEventListener('change', (e) => { year = e.target.value; renderAll(); }));
 
   /* ---------- my records per month ---------- */
   function myMonth(ym) {
@@ -1528,7 +1535,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   }
   $('b-export').addEventListener('click', () => {
     const d = new Date();
-    download(`근무표백업_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`, JSON.stringify(S, null, 1));
+    download(`근무및월급백업_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`, JSON.stringify(S, null, 1));
     toast('백업 파일을 내보냈어요.');
   });
   $('b-import').addEventListener('click', () => $('b-file').click());
@@ -1551,7 +1558,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       if (!a && !b) { toast('백업 파일에서 기록을 찾지 못했어요.', true); return; }
       persist(); year = null; renderAll();
       toast(`명세서 ${a}개월, 근무 체크 ${b}일을 불러왔어요.`);
-    } catch (err) { toast('이 파일은 근무표 백업 파일이 아니에요.', true); }
+    } catch (err) { toast('이 파일은 근무 및 월급 백업 파일이 아니에요.', true); }
   });
   let wipeArmed = 0;
   $('b-wipe').addEventListener('click', () => {
