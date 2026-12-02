@@ -1,5 +1,5 @@
 // 근무 및 월급 오프라인 캐시: 앱 화면 파일을 저장해 두고, 인터넷이 있으면 새 버전으로 갱신합니다.
-const CACHE = 'geunmupyo-v11';
+const CACHE = 'geunmupyo-v12';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon.png'];
 
 self.addEventListener('install', (e) => {

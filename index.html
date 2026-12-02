@@ -126,6 +126,9 @@ th:first-child, td:first-child { text-align: left; }
 .sum .k { font-size: 12px; color: var(--muted); }
 .sum .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .sum .f { font-size: 12px; margin-top: 2px; }
+.sum-pay { grid-column: 1 / -1; border: 1px solid var(--line); }
+.sum-pay .k { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.sum-pay .v { font-size: 26px; }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .dow { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0; }
 .dow.sun { color: var(--sun); } .dow.sat { color: var(--sat); }
@@ -899,6 +902,60 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     if (f) { const c = document.createElement('div'); c.className = 'f ' + (fcls || 'muted'); c.textContent = f; d.append(c); }
     return d;
   }
+  /* ---------- 예상 월급 / 확정 월급 ---------- */
+  const actualSlips = () => slips().filter((r) => !r.est && n(r.net) > 0 && n(r.gross) > 0);
+  // fixed pay (기본급·가족수당·근속수당) from the newest real payslip up to this month
+  function fixedPayFor(ym) {
+    const all = actualSlips();
+    if (!all.length) return null;
+    const before = all.filter((r) => r.month <= ym);
+    const r = before.length ? before[before.length - 1] : all[all.length - 1];
+    return { amount: n(r.base) + n(r.family_allow) + n(r.tenure_allow), from: r.month };
+  }
+  // deductions grow with pay: fit a straight line through recent payslips (one-off 정산 items left out)
+  function deductionFor(gross) {
+    const pts = actualSlips().slice(-12).map((r) => [n(r.gross), n(r.deductions) - n(r.yearend_adj) - n(r.health_adj) - n(r.ltc_adj) - n(r.other_deduct)]);
+    if (!pts.length) return null;
+    const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length, my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const vx = pts.reduce((s, p) => s + (p[0] - mx) ** 2, 0);
+    if (pts.length < 3 || vx < 1) return Math.round(gross * (my / mx));
+    const b = pts.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / vx;
+    return Math.round(my + b * (gross - mx));
+  }
+  const r10 = (v) => Math.round(v / 10) * 10;
+  function payBox(ym, my, rate, slip) {
+    const d = document.createElement('div'); d.className = 'sum sum-pay';
+    const head = document.createElement('div'); head.className = 'k';
+    const val = document.createElement('div'); val.className = 'v';
+    const foot = document.createElement('div'); foot.className = 'f muted';
+    const pill = (t, cls) => { const s = document.createElement('span'); s.className = 'pill ' + cls; s.textContent = t; s.style.marginLeft = '6px'; return s; };
+    const M = +ym.slice(5, 7);
+    if (slip && !slip.est && n(slip.net) > 0) {
+      head.append(`${M}월 확정 월급 (실수령)`, pill('명세서', 'good'));
+      val.textContent = won(n(slip.net)) + '원';
+      foot.textContent = `세전 ${won(n(slip.gross))}원 − 공제 ${won(n(slip.deductions))}원`;
+    } else if (slip && slip.est) {
+      head.append(`${M}월 예상 월급 (세전)`, pill('계산서', 'warn'));
+      val.textContent = '약 ' + won(n(slip.gross)) + '원';
+      foot.textContent = '근무시간표 월급계산서 기준이라 실수령은 알 수 없어요';
+    } else {
+      head.append(`${M}월 예상 월급 (실수령)`, pill('예상', 'warn'));
+      const fx = fixedPayFor(ym);
+      if (!fx || !rate) {
+        val.textContent = '—';
+        foot.textContent = '명세서를 한 번 저장하면 예상 월급을 계산해요';
+      } else {
+        const extra = r10(rate * (my.ot + my.hol) * 1.5);
+        const gross = fx.amount + extra;
+        const net = r10(gross - deductionFor(gross));
+        val.textContent = '약 ' + won(net) + '원';
+        foot.textContent = `세전 약 ${won(gross)}원 (기본 ${won(fx.amount)} + 잔업·특근 ${won(extra)}) · 지금까지 체크한 시간 기준, 명세서를 넣으면 확정돼요`;
+      }
+    }
+    d.append(head, val, foot);
+    return d;
+  }
+
   function diffText(slipV, mine, unit) {
     const d = slipV - mine;
     if (Math.abs(d) < 0.01) return ['명세서와 일치', 'good'];
@@ -927,6 +984,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     } else {
       box.append(sumBox('예상 잔업+특근수당', '—', '백업·설치 탭에서 통상시급을 넣으면 계산돼요'));
     }
+    box.append(payBox(cur, my, rate, slip));
     $('w-cmpnote').textContent = slip ? '이 달 명세서와 비교한 결과예요. 회사 근태 마감일이 말일이 아니면 차이가 날 수 있어요.' : '이 달 명세서가 저장되면 내 기록과 비교해 보여줘요.';
 
     const cal = $('cal'); cal.replaceChildren();
