@@ -140,10 +140,13 @@ th:first-child, td:first-child { text-align: left; }
 .day.blank { background: transparent; cursor: default; }
 .chips { display: flex; flex-wrap: wrap; gap: 2px; }
 .c { font-size: 11px; line-height: 1.3; padding: 0 4px; border-radius: 4px; color: #0b0f13; font-weight: 600; white-space: nowrap; }
-.c.ot { background: var(--ot); } .c.hol { background: var(--hol); } .c.lv { background: var(--leave); color: #fff; } .c.in { background: var(--good); color: #fff; }
+.c.ot { background: var(--ot); } .c.hol { background: var(--hol); } .c.lv { background: var(--leave); color: #fff; } .c.in { background: var(--good); color: #fff; } .c.out { background: var(--bad); color: #fff; }
+.day.att { box-shadow: inset 0 -4px 0 var(--good); }
+.day.att.sel { box-shadow: 0 0 0 1px var(--accent) inset, inset 0 -4px 0 var(--good); }
 .checkin .ci-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ci-state { font-size: 19px; font-weight: 700; margin-top: 2px; }
 .ci-state.on { color: var(--good); }
+.ci-state:empty { display: none; }
 button.big { font-size: 17px; padding: 12px 22px; border-radius: 10px; }
 .sum-wide { grid-column: 1 / -1; }
 .upd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-color: var(--good); margin-bottom: 14px; }
@@ -370,7 +373,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     </div>
     <div class="card">
       <div class="cal" id="cal" aria-label="달력"></div>
-      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크한 뒤 <b>기록 저장</b>을 누르세요.</p>
+      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크한 뒤 <b>기록 저장</b>을 누르세요. <span style="color:var(--good)">초록 밑줄</span>은 출근한 날이에요. 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 자동으로 출근이에요.</p>
     </div>
     <div class="card editor" id="editor">
       <div class="card-head" style="margin:0"><h2 id="e-title">날짜를 고르세요</h2><div class="actions"><button type="button" class="primary" id="e-save">기록 저장</button><button type="button" id="e-clear">이 날 기록 지우기</button></div></div>
@@ -399,8 +402,9 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       </div>
       <div class="erow">
         <span class="lab">출근</span>
-        <span class="quick" id="q-in"><button type="button" data-in="1">출근함</button><button type="button" data-in="0">안 함</button></span>
+        <span class="quick" id="q-in"><button type="button" data-in="1">출근</button><button type="button" data-in="0">미출근</button></span>
         <input type="time" id="e-in-time" aria-label="출근 시각" style="width:8.5em">
+        <span class="small muted" id="e-in-auto"></span>
       </div>
       <div class="erow">
         <span class="lab">메모</span>
@@ -604,6 +608,16 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   }
   ['year', 'year2'].forEach((id) => $(id).addEventListener('change', (e) => { year = e.target.value; renderAll(); }));
 
+  /* ---------- 출근: 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 출근. 미출근은 직접 고른 날만 ---------- */
+  const isOffDay = (ds) => { const w = new Date(ds + 'T00:00:00').getDay(); return w === 0 || w === 6 || KR_HOL.has(ds); };
+  const autoIn = (ds, rec) => (isOffDay(ds) ? n(rec.hol) > 0 : n(rec.leave) < 1);
+  function attended(ds, rec) {
+    rec = rec || S.days[ds] || {};
+    if (ds > todayStr()) return false;
+    if (rec.out) return false;
+    return !!rec.in || autoIn(ds, rec);
+  }
+
   /* ---------- my records per month ---------- */
   function myMonth(ym) {
     let ot = 0, hol = 0, leave = 0, days = 0, inDays = 0;
@@ -611,8 +625,9 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       if (k.slice(0, 7) !== ym) continue;
       const d = S.days[k];
       ot += n(d.ot); hol += n(d.hol); leave += n(d.leave); days++;
-      if (d.in) inDays++;
     }
+    const [y, m] = ym.split('-').map(Number), last = new Date(y, m, 0).getDate();
+    for (let d = 1; d <= last; d++) if (attended(`${ym}-${pad(d)}`)) inDays++;
     return { ot, hol, leave, days, inDays };
   }
   function rateFor(ym) {
@@ -998,7 +1013,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     const sOt = slip ? diffText(n(slip.ot_hours), my.ot, '시간') : null;
     const sHol = slip ? diffText(n(slip.holiday_hours), my.hol, '시간') : null;
     const sLv = slip ? diffText(n(slip.annual_leave), my.leave, '일') : null;
-    box.append(sumBox(`${M}월 출근일수`, my.inDays + '일', my.inDays ? null : '출근 체크한 날을 세요', 'muted'));
+    box.append(sumBox(`${M}월 출근일수`, my.inDays + '일', cur === todayStr().slice(0, 7) ? '오늘까지' : null, 'muted'));
     box.append(sumBox('잔업시간', hrs(my.ot) + '시간', sOt ? sOt[0] : null, sOt && sOt[1]));
     box.append(sumBox('특근시간', hrs(my.hol) + '시간', sHol ? sHol[0] : null, sHol && sHol[1]));
     box.append(sumBox(`${M}월 사용연차`, hrs(my.leave) + '일', sLv ? sLv[0] : null, sLv && sLv[1]));
@@ -1029,13 +1044,14 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       const ch = document.createElement('span'); ch.className = 'chips';
       let label = `${M}월 ${d}일`;
       if (rec) {
-        if (rec.in) { const c = document.createElement('span'); c.className = 'c in'; c.textContent = '출근'; ch.append(c); label += `, 출근${rec.inTime ? ' ' + rec.inTime : ''}`; }
+        if (rec.out) { const c = document.createElement('span'); c.className = 'c out'; c.textContent = '미출근'; ch.append(c); label += ', 미출근'; }
         if (n(rec.ot)) { const c = document.createElement('span'); c.className = 'c ot'; c.textContent = '잔' + hrs(n(rec.ot)); ch.append(c); label += `, 잔업 ${hrs(n(rec.ot))}시간`; }
         if (n(rec.hol)) { const c = document.createElement('span'); c.className = 'c hol'; c.textContent = '특' + hrs(n(rec.hol)); ch.append(c); label += `, 특근 ${hrs(n(rec.hol))}시간`; }
         if (n(rec.leave)) { const c = document.createElement('span'); c.className = 'c lv'; c.textContent = n(rec.leave) === 1 ? '연차' : n(rec.leave) === 0.5 ? '반차' : '연' + n(rec.leave); ch.append(c); label += `, 연차 ${n(rec.leave)}일`; }
         if (rec.memo) { const m = document.createElement('span'); m.className = 'memo'; m.title = rec.memo; ch.append(m); label += `, 메모 ${rec.memo}`; }
       }
       b.append(ch);
+      if (attended(key, rec || {})) { b.classList.add('att'); label += ', 출근'; }
       b.setAttribute('aria-label', label);
       b.addEventListener('click', () => { if (key === sel) return; guard(() => { sel = key; renderWork(); if (window.innerWidth < 700) $('editor').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); });
       cal.append(b);
@@ -1045,33 +1061,46 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     renderCheckin();
   }
 
-  /* ---------- 오늘 출근 체크 (one tap, saved right away) ---------- */
+  /* ---------- 오늘 출근 (자동 판단, 미출근·출근 시각은 바로 저장) ---------- */
   let ciArm = 0;
   function renderCheckin() {
     const td = todayStr(), rec = S.days[td] || {};
     const dow = ['일', '월', '화', '수', '목', '금', '토'][new Date(td + 'T00:00:00').getDay()];
     $('ci-date').textContent = `오늘 ${+td.slice(5, 7)}월 ${+td.slice(8)}일 (${dow})`;
-    const st = $('ci-state'), btn = $('ci-btn');
-    if (rec.in) {
-      st.textContent = `✓ 출근 완료${rec.inTime ? ' · ' + rec.inTime : ''}`; st.className = 'ci-state on';
-      btn.className = 'big' + (ciArm ? ' danger' : ''); btn.textContent = ciArm ? '한 번 더 누르면 취소' : '출근 취소';
+    const st = $('ci-state'), btn = $('ci-btn'), off = isOffDay(td), on = attended(td, rec);
+    if (rec.out) {
+      st.textContent = '✕ 오늘은 미출근'; st.className = 'ci-state';
+      btn.className = 'primary big'; btn.textContent = '출근으로 바꾸기';
+    } else if (on) {
+      st.textContent = `✓ 출근${rec.inTime ? ' · ' + rec.inTime : ''}`; st.className = 'ci-state on';
+      if (!rec.inTime) { btn.className = 'primary big'; btn.textContent = '출근 시각 기록'; }
+      else { btn.className = 'big' + (ciArm ? ' danger' : ''); btn.textContent = ciArm ? '한 번 더 누르면 미출근' : '미출근으로 바꾸기'; }
     } else {
-      st.textContent = '아직 출근 체크 전이에요'; st.className = 'ci-state';
-      btn.className = 'primary big'; btn.textContent = '출근 체크';
+      st.textContent = off ? '' : '오늘은 연차'; st.className = 'ci-state';
+      btn.className = 'primary big'; btn.textContent = off ? '출근' : '출근으로 바꾸기';
     }
-    $('ci-month').textContent = `${+td.slice(5, 7)}월 출근 ${myMonth(td.slice(0, 7)).inDays}일`;
+    $('ci-month').textContent = `${+td.slice(5, 7)}월 출근 ${myMonth(td.slice(0, 7)).inDays}일 (오늘까지)`;
   }
-  $('ci-btn').addEventListener('click', () => {
-    const td = todayStr(), old = S.days[td] || {};
-    if (old.in && !ciArm) { ciArm = setTimeout(() => { ciArm = 0; renderCheckin(); }, 4000); renderCheckin(); return; }
-    clearTimeout(ciArm); ciArm = 0;
-    const turnOn = !old.in, time = nowHM();
-    const rec = cleanRec(Object.assign({}, old, { in: turnOn, inTime: turnOn ? time : '' }));
+  function setToday(p, msg) {
+    const td = todayStr();
+    const rec = cleanRec(Object.assign({}, S.days[td] || {}, p));
     if (rec) S.days[td] = rec; else delete S.days[td];
-    if (draft && draft.date === td) { draft.in = turnOn; draft.inTime = turnOn ? time : ''; keepDraft(); }
+    if (draft && draft.date === td) { Object.assign(draft, p); keepDraft(); }
     const ok = persist();
     renderWork(); renderDash();
-    toast(!ok ? '저장하지 못했어요.' : turnOn ? `출근 체크했어요 (${time})` : '오늘 출근 체크를 취소했어요.', !ok);
+    toast(ok ? msg : '저장하지 못했어요.', !ok);
+  }
+  $('ci-btn').addEventListener('click', () => {
+    const td = todayStr(), rec = S.days[td] || {}, on = attended(td, rec);
+    if (rec.out) { clearTimeout(ciArm); ciArm = 0; setToday({ out: false, in: !autoIn(td, rec) }, '오늘을 출근으로 바꿨어요.'); return; }
+    if (on && !rec.inTime) { const tm = nowHM(); setToday({ inTime: tm }, `출근 시각 ${tm}을 남겼어요.`); return; }
+    if (on) {
+      if (!ciArm) { ciArm = setTimeout(() => { ciArm = 0; renderCheckin(); }, 4000); renderCheckin(); return; }
+      clearTimeout(ciArm); ciArm = 0;
+      setToday({ out: true, in: false, inTime: '' }, '오늘을 미출근으로 바꿨어요.'); return;
+    }
+    const tm = nowHM();
+    setToday({ out: false, in: true, inTime: tm }, `출근으로 바꿨어요 (${tm}).`);
   });
 
   /* ---------- 연차 card ---------- */
@@ -1154,12 +1183,12 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   document.querySelectorAll('[data-lvstep]').forEach((b) => b.addEventListener('click', () => setGrant((grantOf(lvYear) || 0) + n(b.dataset.lvstep))));
   $('k-lvcard').addEventListener('click', () => { lvYear = +year; showTab('work'); setTimeout(() => $('lv-card').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
 
-  const savedRec = (d) => { const x = S.days[d] || {}; return { ot: n(x.ot), hol: n(x.hol), leave: n(x.leave), memo: String(x.memo || ''), in: !!x.in, inTime: x.in ? String(x.inTime || '') : '' }; };
+  const savedRec = (d) => { const x = S.days[d] || {}; return { ot: n(x.ot), hol: n(x.hol), leave: n(x.leave), memo: String(x.memo || ''), in: !!x.in && !x.out, out: !!x.out, inTime: x.out ? '' : String(x.inTime || '') }; };
   const curRec = () => (draft && draft.date === sel ? draft : savedRec(sel));
   function isDirty() {
     if (!draft || !sel || draft.date !== sel) return false;
     const s = savedRec(sel);
-    return n(draft.ot) !== s.ot || n(draft.hol) !== s.hol || n(draft.leave) !== s.leave || String(draft.memo || '') !== s.memo || !!draft.in !== s.in || String(draft.inTime || '') !== s.inTime;
+    return n(draft.ot) !== s.ot || n(draft.hol) !== s.hol || n(draft.leave) !== s.leave || String(draft.memo || '') !== s.memo || !!draft.in !== s.in || !!draft.out !== s.out || String(draft.inTime || '') !== s.inTime;
   }
   function keepDraft() { try { if (isDirty()) localStorage.setItem(DKEY, JSON.stringify(draft)); else localStorage.removeItem(DKEY); } catch (e) { /* ignore */ } }
   function editDraft(p) {
@@ -1169,15 +1198,20 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     r.hol = Math.max(0, Math.round(n(r.hol) * 2) / 2);
     r.leave = Math.max(0, n(r.leave));
     r.memo = String(r.memo || '').slice(0, 80);
-    r.in = !!r.in; r.inTime = r.in && /^\d{2}:\d{2}$/.test(r.inTime || '') ? r.inTime : '';
+    r.out = !!r.out; r.in = !r.out && !!r.in;
+    r.inTime = !r.out && /^\d{2}:\d{2}$/.test(r.inTime || '') ? r.inTime : '';
     draft = r; keepDraft(); renderEditor();
   }
   const dayName = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
   // one day's record as stored; null when there is nothing to keep
   function cleanRec(x) {
     const rec = { ot: n(x.ot), hol: n(x.hol), leave: n(x.leave), memo: String(x.memo || '').slice(0, 80) };
-    if (x.in) { rec.in = true; if (/^\d{2}:\d{2}$/.test(x.inTime || '')) rec.inTime = x.inTime; }
-    return rec.ot || rec.hol || rec.leave || rec.memo || rec.in ? rec : null;
+    if (x.out) rec.out = true;
+    else {
+      if (x.in) rec.in = true;
+      if (/^\d{2}:\d{2}$/.test(x.inTime || '')) rec.inTime = x.inTime;
+    }
+    return rec.ot || rec.hol || rec.leave || rec.memo || rec.in || rec.out || rec.inTime ? rec : null;
   }
   const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   function saveDraft() {
@@ -1236,10 +1270,18 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     document.querySelectorAll('#q-leave button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && n(b.dataset.leave) === n(rec.leave))));
     document.querySelectorAll('#q-ot button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && n(b.dataset.v) === n(rec.ot))));
     document.querySelectorAll('#q-hol button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && n(b.dataset.v) === n(rec.hol))));
-    document.querySelectorAll('#q-in button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && (b.dataset.in === '1') === !!rec.in)));
+    const on = !!rec && !!sel && attended(sel, rec);
+    const future = !!sel && sel > todayStr();
+    document.querySelectorAll('#q-in button').forEach((b) => b.setAttribute('aria-pressed', String(!!rec && !future && (b.dataset.in === '1') === on)));
     const ti = $('e-in-time');
-    if (document.activeElement !== ti) ti.value = rec && rec.in ? (rec.inTime || '') : '';
-    ti.disabled = !rec || !rec.in;
+    if (document.activeElement !== ti) ti.value = rec && on ? (rec.inTime || '') : '';
+    ti.disabled = !rec || !on;
+    const hint = $('e-in-auto');
+    if (!rec || !sel) hint.textContent = '';
+    else if (future) hint.textContent = '그날이 되면 자동으로 잡혀요';
+    else if (rec.out) hint.textContent = '직접 미출근으로 정한 날';
+    else if (rec.in && !autoIn(sel, rec)) hint.textContent = '직접 출근으로 정한 날';
+    else hint.textContent = isOffDay(sel) ? (on ? '자동: 특근이 있어 출근' : '') : (on ? '자동: 평일이라 출근' : '자동: 연차라 미출근');
   }
   document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.step; editDraft({ [k]: n(curRec()[k]) + n(b.dataset.d) }); }));
   document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.set; const v = n(curRec()[k]); editDraft({ [k]: v === n(b.dataset.v) ? 0 : n(b.dataset.v) }); }));
@@ -1248,10 +1290,11 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   $('e-memo').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (isDirty()) saveDraft(); } });
   $('e-save').addEventListener('click', () => saveDraft());
   document.querySelectorAll('[data-in]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.in === '1') editDraft({ in: true, inTime: curRec().inTime || (sel === todayStr() ? nowHM() : '') });
-    else editDraft({ in: false, inTime: '' });
+    const rec = curRec();
+    if (b.dataset.in === '1') editDraft({ out: false, in: !autoIn(sel, rec) || !!rec.in, inTime: rec.inTime || '' });
+    else editDraft({ out: true, in: false, inTime: '' });
   }));
-  $('e-in-time').addEventListener('input', (e) => editDraft({ in: true, inTime: e.target.value }));
+  $('e-in-time').addEventListener('input', (e) => { const rec = curRec(); editDraft({ out: false, in: !autoIn(sel, rec) || !!rec.in, inTime: e.target.value }); });
   $('e-clear').addEventListener('click', () => { if (!sel) return; dropDraft(); delete S.days[sel]; persist(); renderWork(); renderDash(); toast('이 날 기록을 지웠어요.'); });
 
   /* ---------- payslip form ---------- */
@@ -1817,8 +1860,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 
   /* ---------- update notice ---------- */
   // When the app changes: bump APP_VERSION, write UPDATE_NOTES, and bump CACHE in sw.js.
-  const APP_VERSION = '2026.12.05';
-  const UPDATE_NOTES = '근무 체크 탭 맨 위에서 오늘 출근을 한 번에 체크할 수 있어요. 날짜별로 출근 시각도 남길 수 있어요.';
+  const APP_VERSION = '2026.12.05-2';
+  const UPDATE_NOTES = '출근이 자동으로 잡혀요. 평일은 연차가 아니면 출근, 주말·공휴일은 특근이 있으면 출근이에요. 안 나간 날만 미출근으로 바꾸세요.';
   (() => {
     let prev = null;
     try { prev = localStorage.getItem(KEY + '-version'); } catch (e) { /* ignore */ }
