@@ -152,6 +152,9 @@ button.big { font-size: 17px; padding: 12px 22px; border-radius: 10px; }
 .upd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-color: var(--good); margin-bottom: 14px; }
 .upd b { color: var(--good); }
 .upd button { flex: 0 0 auto; white-space: nowrap; }
+.upd.bk { border-color: var(--warn); }
+.upd.bk b { color: var(--warn); }
+.bk-btns { display: flex; flex-direction: column; gap: 6px; }
 .day .memo { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .editor { display: flex; flex-direction: column; gap: 12px; }
 .erow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -216,6 +219,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   </header>
 
   <div class="banner upd" id="upd-banner" role="status" hidden><div><b>✓ 업데이트가 되었습니다</b><div class="small" id="upd-notes" style="margin-top:2px"></div></div><button type="button" id="upd-close">닫기</button></div>
+  <div class="banner upd bk" id="bk-banner" role="status" hidden><div><b>백업할 때가 됐어요</b><div class="small" id="bk-notes" style="margin-top:2px"></div></div><div class="bk-btns"><button type="button" class="primary" id="bk-now">지금 백업</button><button type="button" id="bk-later">나중에</button></div></div>
   <div class="banner" id="save-warn" hidden>이 브라우저에서는 기록이 저장되지 않고 있어요. 시크릿 창이면 일반 창에서 열고, 백업·설치 탭에서 내보내기로 보관해 주세요.</div>
 
   <!-- 대시보드 -->
@@ -517,7 +521,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 2023-01-01 2023-01-21 2023-01-22 2023-01-23 2023-01-24 2023-03-01 2023-05-05 2023-05-27 2023-05-29 2023-06-06 2023-08-15 2023-09-28 2023-09-29 2023-09-30 2023-10-02 2023-10-03 2023-10-09 2023-12-25
 2024-01-01 2024-02-09 2024-02-10 2024-02-11 2024-02-12 2024-03-01 2024-04-10 2024-05-05 2024-05-06 2024-05-15 2024-06-06 2024-08-15 2024-09-16 2024-09-17 2024-09-18 2024-10-01 2024-10-03 2024-10-09 2024-12-25
 2025-01-01 2025-01-27 2025-01-28 2025-01-29 2025-01-30 2025-03-01 2025-03-03 2025-05-05 2025-05-06 2025-06-03 2025-06-06 2025-08-15 2025-10-03 2025-10-05 2025-10-06 2025-10-07 2025-10-08 2025-10-09 2025-12-25
-2026-01-01 2026-02-16 2026-02-17 2026-02-18 2026-03-01 2026-03-02 2026-05-05 2026-05-24 2026-05-25 2026-06-03 2026-06-06 2026-08-15 2026-08-17 2026-09-24 2026-09-25 2026-09-26 2026-10-03 2026-10-05 2026-10-09 2026-12-25`.split(/\s+/));
+2026-01-01 2026-02-16 2026-02-17 2026-02-18 2026-03-01 2026-03-02 2026-05-01 2026-05-05 2026-05-24 2026-05-25 2026-06-03 2026-06-06 2026-07-17 2026-08-15 2026-08-17 2026-09-24 2026-09-25 2026-09-26 2026-10-03 2026-10-05 2026-10-09 2026-12-25
+2027-01-01 2027-02-06 2027-02-07 2027-02-08 2027-02-09 2027-03-01 2027-05-01 2027-05-03 2027-05-05 2027-05-13 2027-06-06 2027-07-17 2027-07-19 2027-08-15 2027-08-16 2027-09-14 2027-09-15 2027-09-16 2027-10-03 2027-10-04 2027-10-09 2027-10-11 2027-12-25 2027-12-27`.split(/\s+/));
   const monthLabel = (m) => (+String(m).slice(5, 7)) + '월';
   const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
@@ -1766,11 +1771,30 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
-  $('b-export').addEventListener('click', () => {
+  /* ---------- backup reminder ---------- */
+  // Data lives only on this device, so nudge an export when the last one is over 30 days old.
+  const BKEY = KEY + '-backup', SNKEY = KEY + '-backup-snooze';
+  const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
+  const daysSince = (ds) => (ds ? Math.floor((new Date(todayStr() + 'T00:00:00') - new Date(ds + 'T00:00:00')) / 86400000) : Infinity);
+  function renderBackupNag() {
+    const last = lsGet(BKEY), has = Object.keys(S.days).length || Object.keys(S.payslips).length;
+    const due = has && daysSince(last) >= 30 && daysSince(lsGet(SNKEY)) >= 7;
+    $('bk-banner').hidden = !due;
+    if (due) $('bk-notes').textContent = last
+      ? `마지막 백업이 ${daysSince(last)}일 전이에요. 기록은 이 휴대폰에만 있어서, 앱을 지우면 같이 지워져요.`
+      : '아직 백업을 한 번도 안 했어요. 기록은 이 휴대폰에만 있어서, 앱을 지우면 같이 지워져요.';
+  }
+  function doExport() {
     const d = new Date();
     download(`근무및월급백업_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`, JSON.stringify(S, null, 1));
-    toast('백업 파일을 내보냈어요.');
-  });
+    lsSet(BKEY, todayStr());
+    toast('백업 파일을 내보냈어요. 카톡 나에게 보내기 등으로 따로 보관해 두세요.');
+    renderBackupNag(); renderBackup();
+  }
+  $('b-export').addEventListener('click', doExport);
+  $('bk-now').addEventListener('click', doExport);
+  $('bk-later').addEventListener('click', () => { lsSet(SNKEY, todayStr()); $('bk-banner').hidden = true; });
   $('b-import').addEventListener('click', () => $('b-file').click());
   $('b-file').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = '';
@@ -1801,7 +1825,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   });
   $('set-hourly').addEventListener('change', () => { S.settings.hourly = n($('set-hourly').value); $('set-hourly').value = S.settings.hourly ? nf.format(S.settings.hourly) : ''; persist(); renderWork(); });
   function renderBackup() {
-    $('b-stat').textContent = `지금 저장된 기록: 명세서 ${slips().length}개월, 근무 체크 ${Object.keys(S.days).length}일`;
+    const lb = lsGet(KEY + '-backup');
+    $('b-stat').textContent = `지금 저장된 기록: 명세서 ${slips().length}개월, 근무 체크 ${Object.keys(S.days).length}일 · 마지막 백업: ${lb ? lb.replace(/-/g, '.') : '없음'}`;
     $('set-hourly').value = n(S.settings.hourly) ? nf.format(n(S.settings.hourly)) : '';
   }
 
@@ -1860,8 +1885,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 
   /* ---------- update notice ---------- */
   // When the app changes: bump APP_VERSION, write UPDATE_NOTES, and bump CACHE in sw.js.
-  const APP_VERSION = '2026.12.05-2';
-  const UPDATE_NOTES = '출근이 자동으로 잡혀요. 평일은 연차가 아니면 출근, 주말·공휴일은 특근이 있으면 출근이에요. 안 나간 날만 미출근으로 바꾸세요.';
+  const APP_VERSION = '2026.12.06-1';
+  const UPDATE_NOTES = '2027년 공휴일과 올해부터 공휴일이 된 노동절(5/1)·제헌절(7/17)을 넣었어요. 백업한 지 한 달이 지나면 백업 알림이 떠요.';
   (() => {
     let prev = null;
     try { prev = localStorage.getItem(KEY + '-version'); } catch (e) { /* ignore */ }
@@ -1876,6 +1901,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   buildForm();
   applySeed();
   renderAll();
+  renderBackupNag();
   showTab(location.hash.slice(1) || 'dash', true);
 })();
 </script>
