@@ -143,6 +143,8 @@ th:first-child, td:first-child { text-align: left; }
 .c.ot { background: var(--ot); } .c.hol { background: var(--hol); } .c.lv { background: var(--leave); color: #fff; } .c.in { background: var(--good); color: #fff; } .c.out { background: var(--bad); color: #fff; }
 .day.att { box-shadow: inset 0 -4px 0 var(--good); }
 .day.att.sel { box-shadow: 0 0 0 1px var(--accent) inset, inset 0 -4px 0 var(--good); }
+.day.absent { box-shadow: inset 0 -4px 0 var(--bad); }
+.day.absent.sel { box-shadow: 0 0 0 1px var(--accent) inset, inset 0 -4px 0 var(--bad); }
 .checkin .ci-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ci-state { font-size: 19px; font-weight: 700; margin-top: 2px; }
 .ci-state.on { color: var(--good); }
@@ -377,7 +379,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     </div>
     <div class="card">
       <div class="cal" id="cal" aria-label="달력"></div>
-      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크한 뒤 <b>기록 저장</b>을 누르세요. <span style="color:var(--good)">초록 밑줄</span>은 출근한 날이에요. 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 자동으로 출근이에요.</p>
+      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크한 뒤 <b>기록 저장</b>을 누르세요. <span style="color:var(--good)">초록 밑줄</span>은 출근, <span style="color:var(--bad)">빨간 밑줄</span>은 미출근한 날이에요. 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 자동으로 출근이에요.</p>
     </div>
     <div class="card editor" id="editor">
       <div class="card-head" style="margin:0"><h2 id="e-title">날짜를 고르세요</h2><div class="actions"><button type="button" class="primary" id="e-save">기록 저장</button><button type="button" id="e-clear">이 날 기록 지우기</button></div></div>
@@ -1049,14 +1051,14 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       const ch = document.createElement('span'); ch.className = 'chips';
       let label = `${M}월 ${d}일`;
       if (rec) {
-        if (rec.out) { const c = document.createElement('span'); c.className = 'c out'; c.textContent = '미출근'; ch.append(c); label += ', 미출근'; }
         if (n(rec.ot)) { const c = document.createElement('span'); c.className = 'c ot'; c.textContent = '잔' + hrs(n(rec.ot)); ch.append(c); label += `, 잔업 ${hrs(n(rec.ot))}시간`; }
         if (n(rec.hol)) { const c = document.createElement('span'); c.className = 'c hol'; c.textContent = '특' + hrs(n(rec.hol)); ch.append(c); label += `, 특근 ${hrs(n(rec.hol))}시간`; }
         if (n(rec.leave)) { const c = document.createElement('span'); c.className = 'c lv'; c.textContent = n(rec.leave) === 1 ? '연차' : n(rec.leave) === 0.5 ? '반차' : '연' + n(rec.leave); ch.append(c); label += `, 연차 ${n(rec.leave)}일`; }
         if (rec.memo) { const m = document.createElement('span'); m.className = 'memo'; m.title = rec.memo; ch.append(m); label += `, 메모 ${rec.memo}`; }
       }
       b.append(ch);
-      if (attended(key, rec || {})) { b.classList.add('att'); label += ', 출근'; }
+      if (rec && rec.out) { b.classList.add('absent'); label += ', 미출근'; }
+      else if (attended(key, rec || {})) { b.classList.add('att'); label += ', 출근'; }
       b.setAttribute('aria-label', label);
       b.addEventListener('click', () => { if (key === sel) return; guard(() => { sel = key; renderWork(); if (window.innerWidth < 700) $('editor').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); });
       cal.append(b);
@@ -1885,8 +1887,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 
   /* ---------- update notice ---------- */
   // When the app changes: bump APP_VERSION, write UPDATE_NOTES, and bump CACHE in sw.js.
-  const APP_VERSION = '2026.12.06-1';
-  const UPDATE_NOTES = '2027년 공휴일과 올해부터 공휴일이 된 노동절(5/1)·제헌절(7/17)을 넣었어요. 백업한 지 한 달이 지나면 백업 알림이 떠요.';
+  const APP_VERSION = '2026.12.08-1';
+  const UPDATE_NOTES = '미출근한 날은 글자 대신 빨간 밑줄로 보여요. 출근한 날은 지금처럼 초록 밑줄이에요.';
   (() => {
     let prev = null;
     try { prev = localStorage.getItem(KEY + '-version'); } catch (e) { /* ignore */ }
