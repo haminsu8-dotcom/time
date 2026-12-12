@@ -27,6 +27,8 @@
   --good: #4cc38a; --bad: #ef5b5b; --warn: #f4c430;
   --accent: #f4c430; --accent-fg: #1d2125; --accent-soft: rgba(244,196,48,.14);
   --sun: #ef6b5b; --sat: #6fb6e8;
+  --chip-ink: #16191c; --chip-ot: var(--ot); --chip-hol: var(--hol); --chip-lv: var(--leave); --chip-in: var(--good); --chip-out: var(--bad);
+  --on-ot: var(--chip-ink); --on-hol: var(--chip-ink); --on-lv: var(--chip-ink); --on-in: var(--chip-ink); --on-out: var(--chip-ink);
   --font: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   --num: "Anton Num", "Pretendard Variable", "Pretendard", system-ui, sans-serif;
   --r: 14px; --r-sm: 10px;
@@ -43,6 +45,8 @@
     --good: #1f8f5a; --bad: #d23c3c; --warn: #8a6400;
     --accent: #f2bf1a; --accent-fg: #1b1f23; --accent-soft: rgba(242,191,26,.22);
     --sun: #d23c3c; --sat: #1f7fb8;
+    --chip-ot: #1a6fa3; --chip-hol: #b14d1a; --chip-in: #1a7d4e;
+    --on-ot: #fff; --on-hol: #fff; --on-lv: #fff; --on-in: #fff; --on-out: #fff;
     color-scheme: light;
   }
 }
@@ -65,7 +69,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 
 /* tabs: bottom bar on phones, pills on wide screens */
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: color-mix(in srgb, var(--panel) 92%, transparent); -webkit-backdrop-filter: saturate(1.4) blur(16px); backdrop-filter: saturate(1.4) blur(16px); border-top: 1px solid var(--line); padding: 6px max(8px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-right, 0px)); }
-.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; background: transparent; border: 0; color: var(--muted); padding: 4px 2px; border-radius: 12px; font-size: 11.5px; font-weight: 600; transition: color .2s var(--ease), background-color .2s var(--ease); }
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; background: transparent; border: 0; color: var(--muted); padding: 4px 2px; border-radius: 12px; font-size: 12px; font-weight: 600; transition: color .2s var(--ease), background-color .2s var(--ease); }
 .tab svg.i { width: 22px; height: 22px; }
 .tab[aria-selected="true"] { color: var(--mark-ink); }
 .tab[aria-selected="true"]::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--mark); }
@@ -119,7 +123,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .scale-ticks i.has { background: var(--muted); }
 .scale-ticks i.est { background: transparent; border: 1px dashed var(--muted); border-bottom: 0; width: 5px; }
 .scale-ticks i.last { background: var(--mark); width: 5px; }
-.scale-lab { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); font-size: 11px; color: var(--muted); text-align: center; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.scale-lab { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); font-size: 12px; color: var(--muted); text-align: center; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .scale-lab span.last { color: var(--mark-ink); font-weight: 700; }
 
 /* KPIs: one plate, cells split by hairlines, colored marking stroke per category */
@@ -145,7 +149,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .sw { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
 .chart { position: relative; min-height: 230px; }
 .chart svg { display: block; width: 100%; }
-.chart text { fill: var(--muted); font-size: 11px; font-family: var(--font); }
+.chart text { fill: var(--muted); font-size: 12px; font-family: var(--font); }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .tip { position: absolute; pointer-events: none; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 9px 11px; font-size: 12px; white-space: nowrap; box-shadow: 0 10px 28px rgba(0,0,0,.28); z-index: 2; font-variant-numeric: tabular-nums; }
 .tip .t { font-weight: 700; margin-bottom: 2px; }
@@ -203,9 +207,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .day.sel { border-color: var(--mark-ink); background: var(--accent-soft); box-shadow: none; }
 .day.blank { background: transparent; cursor: default; }
 .chips { display: flex; flex-wrap: wrap; gap: 2px; }
-.c { font-size: 10.5px; line-height: 1.35; padding: 0 4px; border-radius: 4px; color: #16191c; font-weight: 700; white-space: nowrap; }
-.c.ot { background: var(--ot); } .c.hol { background: var(--hol); } .c.lv { background: var(--leave); color: #fff; } .c.in { background: var(--good); color: #fff; } .c.out { background: var(--bad); color: #fff; }
-@media (prefers-color-scheme: light) { .c.ot, .c.hol { color: #fff; } }
+.c { font-size: 12px; line-height: 1.3; padding: 0 3px; border-radius: 4px; font-weight: 700; white-space: nowrap; letter-spacing: -0.03em; }
+.c.ot { background: var(--chip-ot); color: var(--on-ot); } .c.hol { background: var(--chip-hol); color: var(--on-hol); } .c.lv { background: var(--chip-lv); color: var(--on-lv); } .c.in { background: var(--chip-in); color: var(--on-in); } .c.out { background: var(--chip-out); color: var(--on-out); }
 .day.att { box-shadow: inset 0 -3px 0 var(--good); }
 .day.att.sel { box-shadow: inset 0 -3px 0 var(--good); }
 .day.absent { box-shadow: inset 0 -3px 0 var(--bad); }
@@ -267,7 +270,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 .help ol { padding-left: 1.2em; color: var(--muted); font-size: 14px; }
 .help li { margin: 4px 0; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 16px); background: var(--fg); color: var(--bg); padding: 11px 18px; border-radius: 999px; font-size: 14px; font-weight: 600; z-index: 20; max-width: calc(100% - 32px); box-shadow: 0 10px 30px rgba(0,0,0,.3); }
-.toast.err { background: var(--bad); color: #fff; }
+.toast.err { background: var(--chip-out); color: var(--on-out); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
 </style>
 </head>
@@ -1977,8 +1980,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 
   /* ---------- update notice ---------- */
   // When the app changes: bump APP_VERSION, write UPDATE_NOTES, and bump CACHE in sw.js.
-  const APP_VERSION = '2026.12.12-2';
-  const UPDATE_NOTES = '디자인을 다시 다듬었어요. 강판 회색 바탕에 마킹 노란색으로 월급을 크게 보여 주고, 대시보드 맨 위에 1~12월 실수령을 눈금자로 볼 수 있어요.';
+  const APP_VERSION = '2026.12.13-1';
+  const UPDATE_NOTES = '작은 글씨를 키우고(달력 칩, 아래 탭, 그래프 눈금), 연차·출근·미출근 표시를 어두운 화면에서도 잘 읽히게 바꿨어요.';
   (() => {
     let prev = null;
     try { prev = localStorage.getItem(KEY + '-version'); } catch (e) { /* ignore */ }
