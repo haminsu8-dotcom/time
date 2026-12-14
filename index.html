@@ -1928,7 +1928,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   /* ---------- tabs ---------- */
   const TABS = ['dash', 'work', 'slips', 'backup'];
   function showTab(id, noHash) {
-    if (!TABS.includes(id)) id = 'dash';
+    if (!TABS.includes(id)) id = 'work';
     TABS.forEach((t) => { $(t).hidden = t !== id; $('tab-' + t).setAttribute('aria-selected', String(t === id)); });
     if (!noHash && location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
     if (id === 'dash') drawCharts(lastMonthly);
@@ -1980,8 +1980,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 
   /* ---------- update notice ---------- */
   // When the app changes: bump APP_VERSION, write UPDATE_NOTES, and bump CACHE in sw.js.
-  const APP_VERSION = '2026.12.13-1';
-  const UPDATE_NOTES = '작은 글씨를 키우고(달력 칩, 아래 탭, 그래프 눈금), 연차·출근·미출근 표시를 어두운 화면에서도 잘 읽히게 바꿨어요.';
+  const APP_VERSION = '2026.12.14-1';
+  const UPDATE_NOTES = '앱을 열면 이제 근무 체크 화면이 바로 보여요. 대시보드는 아래 탭에서 누르면 돼요.';
   (() => {
     let prev = null;
     try { prev = localStorage.getItem(KEY + '-version'); } catch (e) { /* ignore */ }
@@ -1997,7 +1997,11 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   applySeed();
   renderAll();
   renderBackupNag();
-  showTab(location.hash.slice(1) || 'dash', true);
+  // Opening the app always starts on 근무 체크; only a reload (e.g. after an update) keeps the tab you were on.
+  {
+    const nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+    showTab(nav.type === 'reload' && location.hash ? location.hash.slice(1) : 'work');
+  }
 })();
 </script>
 </body>
