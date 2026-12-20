@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-title" content="근무 및 월급">
 <style>
 /* Design 2026.12-b: 강판(steel plate) + 마킹 페인트. Steel gray ground, marking yellow accent and pay figures,
-   chalk-line blue = 잔업, primer orange = 특근, green/red underline = 출근/미출근. Big figures in Anton (stencil-like hull numbers). */
+   chalk-line blue = 잔업, primer orange = 특근, green/red underline = 출근/휴무. Big figures in Anton (stencil-like hull numbers). */
 @font-face { font-family: "Anton Num"; src: url("anton-num.woff") format("woff"); font-display: swap; unicode-range: U+0020, U+0025, U+002B-002E, U+0030-0039, U+007E, U+2212; }
 :root {
   --bg: #1d2125; --panel: #262b30; --panel-2: #2f353b; --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.14);
@@ -382,9 +382,9 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       <p class="small muted" id="w-cmpnote" style="margin:10px 0 0"></p>
     </div>
     <div class="card">
-      <div class="cal-head"><h2>달력</h2><div class="legend-dots"><span><i style="background:var(--good)"></i>출근</span><span><i style="background:var(--bad)"></i>미출근</span></div></div>
+      <div class="cal-head"><h2>달력</h2><div class="legend-dots"><span><i style="background:var(--good)"></i>출근</span><span><i style="background:var(--bad)"></i>휴무</span></div></div>
       <div class="cal" id="cal" aria-label="달력"></div>
-      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크한 뒤 <b>기록 저장</b>을 누르세요. <span style="color:var(--good)">초록 밑줄</span>은 출근, <span style="color:var(--bad)">빨간 밑줄</span>은 미출근한 날이에요. 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 자동으로 출근이에요.</p>
+      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크한 뒤 <b>기록 저장</b>을 누르세요. <span style="color:var(--good)">초록 밑줄</span>은 출근, <span style="color:var(--bad)">빨간 밑줄</span>은 휴무인 날이에요. 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 자동으로 출근이에요.</p>
     </div>
     <div class="card editor" id="editor">
       <div class="card-head" style="margin:0"><h2 id="e-title">날짜를 고르세요</h2><div class="actions"><button type="button" class="primary" id="e-save">기록 저장</button><button type="button" id="e-clear">이 날 기록 지우기</button></div></div>
@@ -413,7 +413,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       </div>
       <div class="erow">
         <span class="lab">출근</span>
-        <span class="quick" id="q-in"><button type="button" data-in="1">출근</button><button type="button" data-in="0">미출근</button></span>
+        <span class="quick" id="q-in"><button type="button" data-in="1">출근</button><button type="button" data-in="0">휴무</button></span>
         <input type="time" id="e-in-time" aria-label="출근 시각" style="width:8.5em">
         <span class="small muted" id="e-in-auto"></span>
       </div>
@@ -690,7 +690,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   }
   ['year', 'year2'].forEach((id) => $(id).addEventListener('change', (e) => { year = e.target.value; renderAll(); }));
 
-  /* ---------- 출근: 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 출근. 미출근은 직접 고른 날만 ---------- */
+  /* ---------- 출근: 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 출근. 휴무는 직접 고른 날만 ---------- */
   const isOffDay = (ds) => { const w = new Date(ds + 'T00:00:00').getDay(); return w === 0 || w === 6 || KR_HOL.has(ds); };
   const autoIn = (ds, rec) => (isOffDay(ds) ? n(rec.hol) > 0 : n(rec.leave) < 1);
   function attended(ds, rec) {
@@ -1150,7 +1150,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
         if (rec.memo) { const m = document.createElement('span'); m.className = 'memo'; m.title = rec.memo; ch.append(m); label += `, 메모 ${rec.memo}`; }
       }
       b.append(ch);
-      if (rec && rec.out) { b.classList.add('absent'); label += ', 미출근'; }
+      if (rec && rec.out) { b.classList.add('absent'); label += ', 휴무'; }
       else if (attended(key, rec || {})) { b.classList.add('att'); label += ', 출근'; }
       b.setAttribute('aria-label', label);
       b.addEventListener('click', () => { if (key === sel) return; guard(() => { sel = key; renderWork(); if (window.innerWidth < 700) $('editor').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); });
@@ -1161,7 +1161,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     renderCheckin();
   }
 
-  /* ---------- 오늘 출근 (자동 판단, 미출근·출근 시각은 바로 저장) ---------- */
+  /* ---------- 오늘 출근 (자동 판단, 휴무·출근 시각은 바로 저장) ---------- */
   let ciArm = 0;
   function renderCheckin() {
     const td = todayStr(), rec = S.days[td] || {};
@@ -1169,12 +1169,12 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     $('ci-date').textContent = `오늘 ${+td.slice(5, 7)}월 ${+td.slice(8)}일 (${dow})`;
     const st = $('ci-state'), btn = $('ci-btn'), off = isOffDay(td), on = attended(td, rec);
     if (rec.out) {
-      st.textContent = '✕ 오늘은 미출근'; st.className = 'ci-state';
+      st.textContent = '✕ 오늘은 휴무'; st.className = 'ci-state';
       btn.className = 'primary big'; btn.textContent = '출근으로 바꾸기';
     } else if (on) {
       st.textContent = `✓ 출근${rec.inTime ? ' · ' + rec.inTime : ''}`; st.className = 'ci-state on';
       if (!rec.inTime) { btn.className = 'primary big'; btn.textContent = '출근 시각 기록'; }
-      else { btn.className = 'big' + (ciArm ? ' danger' : ''); btn.textContent = ciArm ? '한 번 더 누르면 미출근' : '미출근으로 바꾸기'; }
+      else { btn.className = 'big' + (ciArm ? ' danger' : ''); btn.textContent = ciArm ? '한 번 더 누르면 휴무' : '휴무로 바꾸기'; }
     } else {
       st.textContent = off ? '' : '오늘은 연차'; st.className = 'ci-state';
       btn.className = 'primary big'; btn.textContent = off ? '출근' : '출근으로 바꾸기';
@@ -1197,7 +1197,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     if (on) {
       if (!ciArm) { ciArm = setTimeout(() => { ciArm = 0; renderCheckin(); }, 4000); renderCheckin(); return; }
       clearTimeout(ciArm); ciArm = 0;
-      setToday({ out: true, in: false, inTime: '' }, '오늘을 미출근으로 바꿨어요.'); return;
+      setToday({ out: true, in: false, inTime: '' }, '오늘을 휴무로 바꿨어요.'); return;
     }
     const tm = nowHM();
     setToday({ out: false, in: true, inTime: tm }, `출근으로 바꿨어요 (${tm}).`);
@@ -1379,9 +1379,9 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     const hint = $('e-in-auto');
     if (!rec || !sel) hint.textContent = '';
     else if (future) hint.textContent = '그날이 되면 자동으로 잡혀요';
-    else if (rec.out) hint.textContent = '직접 미출근으로 정한 날';
+    else if (rec.out) hint.textContent = '직접 휴무로 정한 날';
     else if (rec.in && !autoIn(sel, rec)) hint.textContent = '직접 출근으로 정한 날';
-    else hint.textContent = isOffDay(sel) ? (on ? '자동: 특근이 있어 출근' : '') : (on ? '자동: 평일이라 출근' : '자동: 연차라 미출근');
+    else hint.textContent = isOffDay(sel) ? (on ? '자동: 특근이 있어 출근' : '') : (on ? '자동: 평일이라 출근' : '자동: 연차라 휴무');
   }
   document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.step; editDraft({ [k]: n(curRec()[k]) + n(b.dataset.d) }); }));
   document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.set; const v = n(curRec()[k]); editDraft({ [k]: v === n(b.dataset.v) ? 0 : n(b.dataset.v) }); }));
@@ -1980,8 +1980,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 
   /* ---------- update notice ---------- */
   // When the app changes: bump APP_VERSION, write UPDATE_NOTES, and bump CACHE in sw.js.
-  const APP_VERSION = '2026.12.14-1';
-  const UPDATE_NOTES = '앱을 열면 이제 근무 체크 화면이 바로 보여요. 대시보드는 아래 탭에서 누르면 돼요.';
+  const APP_VERSION = '2026.12.20-1';
+  const UPDATE_NOTES = '"미출근"을 "휴무"로 이름을 바꿨어요. 달력의 빨간 밑줄은 휴무인 날이에요.';
   (() => {
     let prev = null;
     try { prev = localStorage.getItem(KEY + '-version'); } catch (e) { /* ignore */ }
