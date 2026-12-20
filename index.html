@@ -96,6 +96,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 button.primary:hover { background: color-mix(in srgb, var(--accent) 90%, #fff); }
 button.danger { border-color: color-mix(in srgb, var(--bad) 55%, transparent); color: var(--bad); background: transparent; }
 button:disabled { opacity: .5; cursor: default; }
+button.primary:disabled { background: var(--panel-2); color: var(--muted); border-color: var(--line); opacity: 1; }
 button.ico { display: inline-grid; place-items: center; width: 44px; padding: 0; }
 button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, .day:focus-visible, .kpi:focus-visible { outline: 2px solid var(--mark-ink); outline-offset: 2px; }
 .muted { color: var(--muted); }
@@ -193,6 +194,16 @@ tbody tr:last-child td { border-bottom: 0; }
 .sum-pay .k { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .sum-pay .v { font-size: 34px; color: var(--mark-ink); }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+/* month strip: four counts on one hairline-divided row above the calendar */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 2px 0 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.stats .sum { background: none; border-radius: 0; padding: 9px 4px 9px 10px; min-width: 0; }
+.stats .sum + .sum { border-left: 1px solid var(--line); }
+.stats .sum:first-child { padding-left: 2px; }
+.stats .sum .k { font-size: 12px; }
+.stats .sum .v { font-size: 22px; white-space: nowrap; }
+.stats .sum .f { font-size: 11.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-foot { margin-top: 10px; display: grid; gap: 6px; }
+.cal-foot p { margin: 0; }
 .legend-dots { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .legend-dots span { display: inline-flex; align-items: center; gap: 5px; }
 .legend-dots i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
@@ -378,13 +389,10 @@ details p, .help p { color: var(--muted); font-size: 14px; }
         <div class="mpick-grid" id="mp-grid"></div>
         <p class="small muted" style="margin:8px 0 0">주황 점은 기록이 있는 달이에요.</p>
       </div>
-      <div class="sumrow" id="w-sum"></div>
-      <p class="small muted" id="w-cmpnote" style="margin:10px 0 0"></p>
-    </div>
-    <div class="card">
-      <div class="cal-head"><h2>달력</h2><div class="legend-dots"><span><i style="background:var(--good)"></i>출근</span><span><i style="background:var(--bad)"></i>휴무</span></div></div>
+      <div class="stats" id="w-stats"></div>
       <div class="cal" id="cal" aria-label="달력"></div>
-      <p class="small muted" style="margin:8px 0 0">날짜를 누르고 아래에서 잔업·특근 시간과 연차를 체크한 뒤 <b>기록 저장</b>을 누르세요. <span style="color:var(--good)">초록 밑줄</span>은 출근, <span style="color:var(--bad)">빨간 밑줄</span>은 휴무인 날이에요. 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 자동으로 출근이에요.</p>
+      <div class="cal-foot"><div class="legend-dots"><span><i style="background:var(--good)"></i>출근</span><span><i style="background:var(--bad)"></i>휴무</span></div>
+      <p class="small muted">날짜를 누르고 아래에서 시간을 고친 뒤 <b>기록 저장</b>을 누르세요. 평일은 연차가 아니면, 주말·공휴일은 특근이 있으면 자동으로 출근이에요.</p></div>
     </div>
     <div class="card editor" id="editor">
       <div class="card-head" style="margin:0"><h2 id="e-title">날짜를 고르세요</h2><div class="actions"><button type="button" class="primary" id="e-save">기록 저장</button><button type="button" id="e-clear">이 날 기록 지우기</button></div></div>
@@ -422,6 +430,10 @@ details p, .help p { color: var(--muted); font-size: 14px; }
         <input type="text" id="e-memo" placeholder="예: 블럭 탑재, 야간" maxlength="80">
       </div>
       <p class="small" id="e-status" style="margin:0"></p>
+    </div>
+    <div class="card" id="w-paycard">
+      <div class="sumrow" id="w-sum"></div>
+      <p class="small muted" id="w-cmpnote" style="margin:10px 0 0"></p>
     </div>
     <div class="card" id="lv-card">
       <div class="card-head">
@@ -1110,13 +1122,19 @@ details p, .help p { color: var(--muted); font-size: 14px; }
     const slip = S.payslips[cur];
     const rate = rateFor(cur);
     const box = $('w-sum'); box.replaceChildren();
+    const strip = $('w-stats'); strip.replaceChildren();
     const sOt = slip ? diffText(n(slip.ot_hours), my.ot, '시간') : null;
     const sHol = slip ? diffText(n(slip.holiday_hours), my.hol, '시간') : null;
     const sLv = slip ? diffText(n(slip.annual_leave), my.leave, '일') : null;
-    box.append(sumBox(`${M}월 출근일수`, my.inDays + '일', cur === todayStr().slice(0, 7) ? '오늘까지' : null, 'muted'));
-    box.append(sumBox('잔업시간', hrs(my.ot) + '시간', sOt ? sOt[0] : null, sOt && sOt[1]));
-    box.append(sumBox('특근시간', hrs(my.hol) + '시간', sHol ? sHol[0] : null, sHol && sHol[1]));
-    box.append(sumBox(`${M}월 사용연차`, hrs(my.leave) + '일', sLv ? sLv[0] : null, sLv && sLv[1]));
+    // short check under each count: "✓ 명세서" when it matches, "명세서 N" in color when it differs
+    const short = (x, slipV) => (x ? [x[1] === 'good' ? '✓ 명세서' : '명세서 ' + hrs(slipV), x[1]] : [null, null]);
+    const [oS, oC] = short(sOt, slip && n(slip.ot_hours)), [hS, hC] = short(sHol, slip && n(slip.holiday_hours)), [lS, lC] = short(sLv, slip && n(slip.annual_leave));
+    strip.append(sumBox('출근', my.inDays + '일', cur === todayStr().slice(0, 7) ? '오늘까지' : null, 'muted'));
+    strip.append(sumBox('잔업', hrs(my.ot) + '시간', oS, oC));
+    strip.append(sumBox('특근', hrs(my.hol) + '시간', hS, hC));
+    strip.append(sumBox('연차', hrs(my.leave) + '일', lS, lC));
+    strip.setAttribute('aria-label', `${M}월 출근 ${my.inDays}일, 잔업 ${hrs(my.ot)}시간, 특근 ${hrs(my.hol)}시간, 사용연차 ${hrs(my.leave)}일`);
+    const diffs = [['잔업', sOt], ['특근', sHol], ['연차', sLv]].filter(([, x]) => x && x[1] !== 'good').map(([k, x]) => `${k}: ${x[0]}`);
     if (rate) {
       const exp = Math.round(rate * (my.ot + my.hol) * 1.5 / 10) * 10;
       let f = `시급 ${won(rate)}원 × 1.5 기준`, cls = 'muted';
@@ -1126,7 +1144,7 @@ details p, .help p { color: var(--muted); font-size: 14px; }
       const ex = sumBox('예상 잔업+특근수당', '—', '백업·설치 탭에서 통상시급을 넣으면 계산돼요'); ex.classList.add('sum-wide'); box.append(ex);
     }
     box.append(payBox(cur, my, rate, slip));
-    $('w-cmpnote').textContent = slip ? '이 달 명세서와 비교한 결과예요. 회사 근태 마감일이 말일이 아니면 차이가 날 수 있어요.' : '이 달 명세서가 저장되면 내 기록과 비교해 보여줘요.';
+    $('w-cmpnote').textContent = slip ? (diffs.length ? diffs.join(' · ') + '. 회사 근태 마감일이 말일이 아니면 차이가 날 수 있어요.' : '잔업·특근·연차가 이 달 명세서와 모두 같아요.') : '이 달 명세서가 저장되면 내 기록과 비교해 보여줘요.';
 
     const cal = $('cal'); cal.replaceChildren();
     ['일', '월', '화', '수', '목', '금', '토'].forEach((d, i) => { const e = document.createElement('div'); e.className = 'dow' + (i === 0 ? ' sun' : i === 6 ? ' sat' : ''); e.textContent = d; cal.append(e); });
@@ -1980,8 +1998,8 @@ details p, .help p { color: var(--muted); font-size: 14px; }
 
   /* ---------- update notice ---------- */
   // When the app changes: bump APP_VERSION, write UPDATE_NOTES, and bump CACHE in sw.js.
-  const APP_VERSION = '2026.12.20-1';
-  const UPDATE_NOTES = '"미출근"을 "휴무"로 이름을 바꿨어요. 달력의 빨간 밑줄은 휴무인 날이에요.';
+  const APP_VERSION = '2026.12.20-2';
+  const UPDATE_NOTES = '근무 체크 화면을 정리했어요. 이 달 출근·잔업·특근·연차를 한 줄로 줄이고 달력을 바로 아래로 올렸어요. 예상 월급은 날짜 입력칸 아래에 있어요.';
   (() => {
     let prev = null;
     try { prev = localStorage.getItem(KEY + '-version'); } catch (e) { /* ignore */ }
@@ -2000,7 +2018,10 @@ details p, .help p { color: var(--muted); font-size: 14px; }
   // Opening the app always starts on 근무 체크; only a reload (e.g. after an update) keeps the tab you were on.
   {
     const nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
-    showTab(nav.type === 'reload' && location.hash ? location.hash.slice(1) : 'work');
+    showTab(nav.type === 'reload' && location.hash ? location.hash.slice(1) : 'work', true);
+    // The browser jumps to the #tab section when the page finishes loading; start at the very top instead.
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    window.addEventListener('load', () => window.scrollTo(0, 0));
   }
 })();
 </script>
